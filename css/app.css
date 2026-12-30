@@ -145,3 +145,15 @@ pre.note { background: var(--surface); border: 1px solid var(--line); border-rad
 .vte-ref-label { margin: 8px 0 4px; color: var(--muted); font-size: 13px; font-weight: 700; }
 .save-c20 { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .save-c20 .btn { width: 100%; margin-top: 8px; }
+
+/* VA 30 Dec 16:23: "Keep current with smaller font to make it neat". Screen only; print is unchanged. */
+@media screen {
+  body { font-size: 15px; }
+  .lbl, label.lbl, .vte-group legend, .choice { font-size: 15px; }
+  .hint, .privacy, .group .note, .field .err { font-size: 13px; }
+  .src { font-size: 12px; }
+  .output pre.note { font-size: 13px; }
+  input[type=text], input[type=number], input[type=date], input[type=time], select, textarea { font-size: 16px; }
+  /* The passcode field previously used the browser default; keep it readable without iOS zoom and tappable. */
+  input[type=password] { font-size: 16px; min-height: 44px; }
+}
