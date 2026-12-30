@@ -459,7 +459,7 @@
       supervisor: "DEMO SUPERVISOR", scrub: "DEMO SCRUB NURSE", circulating: "DEMO CIRCULATING NURSE",
       anaesthetist: "DEMO ANAESTHETIST", anaesAssist: "", anaesNurse: "",
       antibiotic: "IV Cefazolin 2g STAT", engagement: "Not engaged", liquor: "Clear liquor",
-      urine: "Clear", sex: "Female", bw: "3.10",
+      urine: "Clear", sex: "Girl", bw: "3.10",
       apgar1: "9", apgar5: "10", ebl: "400", postopUrine: "Clear", bloodUrine: "No",
       anaesthesia: "Spinal Anaesthesia", delivery: "Baby delivered (Forceps used)", cordClamp: "Cord clamping delayed by 1 minute",
       firstLayer: "First layer of uterine incision closed with Novosyn 1 (polyglactin 910) (not locked)",

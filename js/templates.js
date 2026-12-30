@@ -190,7 +190,7 @@
       time("incisionTime", "TIME OF SKIN INCISION"),
       time("deliveryTime", "TIME BABY DELIVERED")
     ];
-    if (!pe) a.push(pick("sex", "Sex", L.sexCotds));
+    if (!pe) a.push(pick("sex", "Sex", L.sex)); // VA 30 Dec 16:02 item 12 "Boy / Girl capital" (ASC ask-3uwyyg)
     a.push(num("apgar1", "Apgar at one minute", { max: 10 }));
     if (!pe) a.push(num("apgar5", "Apgar at five minutes", { max: 10 }));
     a.push(num("bw", "Birth weight (kg)", { unit: "kg", step: "0.001" }));

@@ -120,7 +120,12 @@ for (const t of T.TEMPLATES) {
 
   test(t.id + ": item 12 baby sex options", () => {
     const f = field(t, "sex");
-    if (f) assert.deepEqual(f.options, ["Male", "Female"]);
+    if (f) {
+      assert.deepEqual(f.options, ["Boy", "Girl"]);
+      const out = E.renderLines(t, filled(t, { sex: "Boy" })).join("\n");
+      assert.ok(out.includes("Boy"));
+      assert.ok(!/\b(Male|Female)\b/.test(out));
+    }
   });
 
   test(t.id + ": item 13 enoxaparin start edges", () => {
