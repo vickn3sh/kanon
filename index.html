@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; manifest-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; manifest-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com https://*.googleusercontent.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#7b1e3a">
@@ -21,7 +21,7 @@
   </div>
   <nav class="tabs" aria-label="Sections">
     <button type="button" class="tab" id="tabNote" aria-controls="viewNote" aria-selected="true">Op note</button>
-    <button type="button" class="tab" id="tabLearn" aria-controls="viewLearn" aria-selected="false">CS basics</button>
+    <button type="button" class="tab" id="tabLearn" aria-controls="viewLearn" aria-selected="false">Caesarean section basics</button>
   </nav>
 </header>
 
@@ -29,7 +29,7 @@
 
 <main id="main">
   <section id="viewNote" aria-labelledby="tabNote">
-    <div class="privacy">Nothing you type is saved. Closing or reloading this page clears the form. Copy or print the note before you leave.</div>
+    <div class="privacy">Nothing you type is saved on this device. Closing or reloading this page clears the form. Copy or print the note before you leave. A real note can be saved to C20 only when you tap Save to C20.</div>
 
     <div class="card">
       <label class="lbl" for="tplSelect">Template</label>
@@ -61,12 +61,18 @@
       <p id="copyStatus" class="status" role="status"></p>
       <label class="lbl" for="copyFallback" id="copyFallbackLabel" hidden>Copy this text</label>
       <textarea id="copyFallback" readonly hidden autocomplete="off"></textarea>
+      <div id="saveC20" class="save-c20" hidden>
+        <label class="lbl" for="c20Pass">Save to C20 passcode (typed for every save)</label>
+        <input id="c20Pass" type="password" autocomplete="off" spellcheck="false">
+        <button type="button" class="btn primary" id="btnSaveC20">Save to C20</button>
+        <p id="saveC20Status" class="status" role="status" aria-live="polite"></p>
+      </div>
     </section>
   </section>
 
   <section id="viewLearn" aria-labelledby="tabLearn" hidden>
     <h2 class="learn-title">Caesarean section basics for assistants</h2>
-    <p class="src">Short extracts from CS Training Manual v1.0. Each card cites its module.</p>
+    <p class="src">Short extracts from the Caesarean Section Training Manual v1.0. Each card cites its module.</p>
     <div id="learnBody"></div>
   </section>
 </main>

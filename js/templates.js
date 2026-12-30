@@ -62,15 +62,15 @@
   // Shared patient + team blocks -------------------------------------------------
   var deptPatient = [
     txt("name", "Name"),
-    pick("idType", "ID type", L.idType, { def: "IC" }),
-    txt("ic", "IC", { hint: "12 digits, as on the wristband", inputmode: "numeric" }),
-    txt("rn", "RN")
+    pick("idType", "Identity document type", L.idType, { def: "IC" }),
+    txt("ic", "Identity card number", { hint: "12 digits, as on the wristband", inputmode: "numeric" }),
+    txt("rn", "Registration number")
   ];
   var cotdsPatient = [
-    txt("name", "PATIENT's NAME"),
-    pick("idType", "ID type", L.idType, { def: "IC" }),
-    txt("ic", "PATIENT's I/C NUMBER", { hint: "12 digits, as on the wristband", inputmode: "numeric" }),
-    txt("rn", "REGISTRATION NUMBER")
+    txt("name", "Patient's name"),
+    pick("idType", "Identity document type", L.idType, { def: "IC" }),
+    txt("ic", "Identity card number", { hint: "12 digits, as on the wristband", inputmode: "numeric" }),
+    txt("rn", "Registration number")
   ];
 
   function abdomenFields() {
@@ -84,6 +84,7 @@
     "#0 Vicryl": "absorbable", "#1 Vicryl": "absorbable", "2-0 Vicryl": "absorbable",
     "Monocryl": "absorbable", "3-0 Monocryl": "absorbable", "4-0 Monocryl": "absorbable",
     "PDS II": "absorbable", "#1 Looped PDS II": "absorbable",
+    "Novosyn - 1": "absorbable", "Novosyn 1": "absorbable", "Novosyn 3/0": "absorbable", "Novosyn Quick - 3/0 GS60": "absorbable",
     "Nylon": "non-absorbable", "Prolene": "non-absorbable", "Staples": "staples"
   };
   function suture(id, label, def, alternatives, extra) {
@@ -92,7 +93,7 @@
     if (!def) { o.required = false; o.emptyLabel = "Not specified (keep template wording)"; }
     return pick(id, label, opts, o);
   }
-  function vteCalc() { return { id: "vteCalc", label: "VTE risk factors", type: "vte", required: false }; }
+  function vteCalc() { return { id: "vteCalc", label: "Venous thromboembolism risk factors", type: "vte", required: false }; }
   function enoxFields() { return [
     num("matWeight", "Maternal weight (kg)", { unit: "kg", step: "any", inputmode: "decimal", hint: "Required. The enoxaparin dose is calculated automatically." }),
     num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
@@ -100,8 +101,8 @@
     date("enoxDate", "Enoxaparin on")
   ]; }
   function nextDayTick() { return { id: "finishNextDay", label: "Finished after midnight (next day)", type: "checkbox", required: false }; }
-  function btlTick() { return { id: "btl", label: "Bilateral tubal ligation (BTL) done", type: "checkbox", required: false }; }
-  function btlFixed() { return { id: "btl", label: "Bilateral tubal ligation (BTL) done", type: "checkbox", required: false, fixed: true, def: "yes" }; }
+  function btlTick() { return { id: "btl", label: "Bilateral tubal ligation done", type: "checkbox", required: false }; }
+  function btlFixed() { return { id: "btl", label: "Bilateral tubal ligation done", type: "checkbox", required: false, fixed: true, def: "yes" }; }
 
   function deptFindings(btl) {
     return [
@@ -116,14 +117,14 @@
       pick("liquor", "Liquor", L.liquor),
       txt("otherAbn", "Abnormalities of other structures", { def: "NIL" }),
       num("ebl", "Total blood loss (ml)", { unit: "ml" }),
-      pick("urine", "Post op urine", L.urine)
+      pick("urine", "Post-operative urine", L.urine)
     ];
   }
   var deptBaby = [
     pick("sex", "Delivered a baby", L.sex),
-    num("bw", "BW (g)", { unit: "g" }),
-    num("apgar1", "APGAR at 1 min", { max: 10 }),
-    num("apgar5", "APGAR at 5 min", { max: 10 })
+    num("bw", "Birth weight (g)", { unit: "g" }),
+    num("apgar1", "Apgar score at 1 minute", { max: 10 }),
+    num("apgar5", "Apgar score at 5 minutes", { max: 10 })
   ];
 
   function cotdsFindings(pe) {
@@ -160,11 +161,11 @@
     if (!pe) a.push(pick("sex", "Sex", L.sexCotds));
     a.push(num("apgar1", "Apgar at one minute", { max: 10 }));
     if (!pe) a.push(num("apgar5", "Apgar at five minutes", { max: 10 }));
-    a.push(num("bw", "BW (kg)", { unit: "kg", step: "0.001" }));
-    a.push(txt("abgPh", "ABG pH", { inputmode: "decimal" }));
-    a.push(txt("abgBe", "ABG BE", { inputmode: "decimal" }));
-    a.push(txt("abgHco3", "ABG HCO3", { inputmode: "decimal" }));
-    a.push(txt("abgPco2", "ABG pCO2", { inputmode: "decimal" }));
+    a.push(num("bw", "Birth weight (kg)", { unit: "kg", step: "0.001" }));
+    a.push(txt("abgPh", "Arterial blood gas pH", { inputmode: "decimal" }));
+    a.push(txt("abgBe", "Arterial blood gas base excess", { inputmode: "decimal" }));
+    a.push(txt("abgHco3", "Arterial blood gas bicarbonate", { inputmode: "decimal" }));
+    a.push(txt("abgPco2", "Arterial blood gas carbon dioxide partial pressure", { inputmode: "decimal" }));
     a.push(time("closedTime", "TIME SKIN CLOSED"));
     return a;
   }
@@ -182,18 +183,16 @@
       time("reassessTime", "Re-assess patient at"),
       choice("rest", "Rest / ambulation", pe ? L.restOnly : L.restOrAmbulate),
       time("restTill", "Rest in bed till", { showIf: { field: "rest", index: 0 } }),
-      choice("fbc", "Post-op FBC", L.fbc),
-      time("fbcTime", "FBC at", { showIf: { field: "fbc", index: 1 } }),
+      choice("fbc", "Post-operative full blood count", L.fbc),
+      time("fbcTime", "Full blood count at", { showIf: { field: "fbc", index: 1 } }),
 
       choice("sutures", "Sutures", L.sutureRemoval),
-      date("woundDate", "Wound inspection on"),
-      time("woundTime", "Wound inspection at"),
-      date("stoDate", "STO on", { showIf: { field: "sutures", index: 1 } }),
+      date("stoDate", "Skin suture removal on", { showIf: { field: "sutures", index: 1 } }),
       choice("nextPreg", "Next pregnancy", L.nextPreg),
       btlTick()
     ];
     if (pe) {
-      var wi = a.findIndex(function (f) { return f.id === "woundDate"; });
+      var wi = a.findIndex(function (f) { return f.id === "sutures"; });
       a.splice(wi, 0,
         num("matWeight", "Maternal weight (kg)", { unit: "kg", step: "any", inputmode: "decimal", hint: "Required. The enoxaparin dose is calculated automatically." }),
         num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
@@ -216,8 +215,8 @@
   }
   function cotdsHead(pe) {
     return [
-      area("preop", "PRE-OP DIAGNOSIS"),
-      area("postop", "POST-OP DIAGNOSIS"),
+      area("preop", "Pre-operative diagnosis"),
+      area("postop", "Post-operative diagnosis"),
       txt("procedure", "PROCEDURE", { def: pe ? "Lower Segment Caesarean Section" : "Lower Segment Caesarean Section" }),
       date("opDate", "DATE OF PROCEDURE"),
       time("startTime", "TIME STARTED"),
@@ -229,6 +228,8 @@
   var T = [];
   // Department "LSCS with Bilateral Tubal Ligation" template, post operative order 12 (verbatim).
   var HPE_LINE = "To trace HPE of right and left fallopian tube report";
+  // Kanon-added BTL tracing line on templates whose source has none (VA 30 Dec 15:00: no acronyms).
+  var HPE_ADDED = "To trace histopathology report of right and left fallopian tube";
 
   // ======================= Department: LSCS =======================
   var deptProc = [
@@ -254,7 +255,7 @@
       "Assistant: {assistant}",
       "Supervisor: {supervisor}",
       "Scrub nurse: {scrub}",
-      "Anaesthetic MO / anaesthetist: {anaesthetist}", "",
+      "Anaesthetic medical officer / anaesthetist: {anaesthetist}", "",
       "Date: {opDate|date}",
       "Start time: {startTime|hhmm}H",
       "End time: {finishTime|hhmm}H{finishDateOut}", "",
@@ -301,13 +302,13 @@
       "8. Analgesia as per anaes",
       "9. Keep CBD 12H post op with strict I/O charting",
       "10. Counsel for pap smear + contraception in the ward",
-      "11. WI 24H, no need STO"
+      "11. {woundOut}"
     ]);
-    if (btl) lines.push({ text: "12. " + HPE_LINE, hpe: true });
+    if (btl) lines.push({ text: "12. " + HPE_LINE, hpe: true, templateHpe: true });
     else lines.push("12. {nextPreg} next pregnancy");
     lines.push("13. For DVT Prophylaxis post-operatively [VTE Score: {vteScore}].");
-    lines.push("14. Start anti-coagulation with SC enoxaparin {enoxDoseOut} ({enoxWeightOut}) for {enoxDaysOut} at {enoxTime|hhmm}hrs on {enoxDate|date}.");
-    if (!btl) lines.push({ text: "15. " + HPE_LINE, hpe: true, onlyIfBtl: true });
+    lines.push("14. {enoxLineOut}");
+    if (!btl) lines.push({ text: "15. " + HPE_ADDED, hpe: true, onlyIfBtl: true });
     return lines;
   }
   function deptSections(btl) {
@@ -316,9 +317,9 @@
       { title: "Abdomen history", fields: abdomenFields() },
       { title: "Diagnosis", fields: [
         txt("preop", "Preoperative diagnosis", { hint: btl ? "Template: G 00 P 00 @ 00 weeks, for bilateral tubal ligation" : "Template: G 00 P 00 @ 00 weeks" }),
-        txt("postop", "Post operative diagnosis", { hint: btl ? "Template: Para 00 post LSCS and bilateral tubal ligation" : "Template: Para 00 post LSCS for 00" })
+        txt("postop", "Post operative diagnosis", { hint: btl ? "Template: Para 00 post lower segment caesarean section and bilateral tubal ligation" : "Template: Para 00 post lower segment caesarean section for 00" })
       ] },
-      { title: "Team", fields: [txt("surgeon", "Surgeon"), txt("assistant", "Assistant"), txt("supervisor", "Supervisor"), txt("scrub", "Scrub nurse"), txt("anaesthetist", "Anaesthetic MO / anaesthetist")] },
+      { title: "Team", fields: [txt("surgeon", "Surgeon"), txt("assistant", "Assistant"), txt("supervisor", "Supervisor"), txt("scrub", "Scrub nurse"), txt("anaesthetist", "Anaesthetic medical officer / anaesthetist")] },
       { title: "Date and time", fields: [date("opDate", "Date"), time("startTime", "Start time"), time("finishTime", "End time"), nextDayTick()] },
       { title: "Perioperative antibiotics", fields: [pick("antibiotic", "Perioperative antibiotics", L.antibiotic, { def: "IV Cefazolin 2g STAT" }), time("abxTime", "TIME OF ANTIBIOTICS (perioperative antibiotic time)", { hint: "Entered once. Used in the audit block." })] },
       { title: "Audit times and baby", note: "Second timing block: audit block. TIME STARTED, TIME FINISHED and the antibiotic time are repeated here.", fields: [time("deliveryTime", "TIME BABY DELIVERED"), time("closedTime", "TIME SKIN CLOSED")] },
@@ -450,10 +451,10 @@
       "e. Patient has consented to receive anti-coagulation of choice.", ""
     ]);
     var m = n + 9;
-    lines.push(m + ". Start anti-coagulation with SC enoxaparin {enoxDoseOut} ({enoxWeightOut}) for {enoxDaysOut} at {enoxTime|hhmm}hrs on {enoxDate|date}.", ""); m++;
-    lines.push(m + ". Wound inspection on {woundDate|date} at {woundTime|hhmm}hrs. {sutures}", "");
+    lines.push(m + ". {enoxLineOut}", ""); m++;
+    lines.push(m + ". {woundOut}", "");
     lines.push((m + 1) + ". {nextPreg}");
-    lines.push({ text: (m + 2) + ". " + HPE_LINE, hpe: true, onlyIfBtl: true });
+    lines.push({ text: (m + 2) + ". " + HPE_ADDED, hpe: true, onlyIfBtl: true });
     return lines;
   }
   function cotdsSections(pe) {
@@ -475,16 +476,16 @@
       { title: "Procedure", fields: cotdsProcedure(pe) },
       { title: "Audit times and baby", note: "Second timing block: audit block. TIME STARTED, TIME FINISHED and the antibiotic time are repeated here.", fields: cotdsTimes(pe) },
       { title: "Complications and closure", fields: [txt("complications", "Complications / Difficulties", { def: pe ? "" : "Nil" })].concat(cotdsClosure()) },
-      { title: "VTE score (KKM 2017)", fields: [vteCalc()] },
+      { title: "Venous thromboembolism risk score (KKM 2017)", fields: [vteCalc()] },
       { title: "Plan", fields: plan }
     ];
   }
 
   var TEMPLATES = [
-    { id: "dept-lscs", group: "Department", name: "LSCS", source: "Department - 000000 OT Notes Templates / 01 Obstetrics / 000000 - 1 - LSCS", sections: deptSections(false), lines: deptLines(false) },
-    { id: "dept-lscs-btl", btlAlways: true, group: "Department", name: "LSCS with Bilateral Tubal Ligation", source: "Department - 000000 OT Notes Templates / 01 Obstetrics / 000000 - 1 - LSCS with Bilateral Tubal Ligation", sections: deptSections(true), lines: deptLines(true) },
-    { id: "cotds-lscs", group: "COTDS", name: "LSCS", source: "COTDS Templates / VA / 000000 - COTDS Template - LSCS", sections: cotdsSections(false), lines: cotdsLines(false) },
-    { id: "cotds-lscs-pe", group: "COTDS", name: "LSCS (Pre-eclampsia)", source: "COTDS Templates / VA / 000000 - COTDS Template - LSCS (Pre-eclampsia)", sections: cotdsSections(true), lines: cotdsLines(true) }
+    { id: "dept-lscs", group: "Department", name: "LSCS", displayName: "Lower segment caesarean section", source: "Department - 000000 OT Notes Templates / 01 Obstetrics / 000000 - 1 - LSCS", sections: deptSections(false), lines: deptLines(false) },
+    { id: "dept-lscs-btl", btlAlways: true, group: "Department", name: "LSCS with Bilateral Tubal Ligation", displayName: "Lower segment caesarean section with bilateral tubal ligation", source: "Department - 000000 OT Notes Templates / 01 Obstetrics / 000000 - 1 - LSCS with Bilateral Tubal Ligation", sections: deptSections(true), lines: deptLines(true) },
+    { id: "cotds-lscs", group: "COTDS", name: "LSCS", displayName: "Lower segment caesarean section", source: "COTDS Templates / VA / 000000 - COTDS Template - LSCS", sections: cotdsSections(false), lines: cotdsLines(false) },
+    { id: "cotds-lscs-pe", group: "COTDS", name: "LSCS (Pre-eclampsia)", displayName: "Lower segment caesarean section (pre-eclampsia)", source: "COTDS Templates / VA / 000000 - COTDS Template - LSCS (Pre-eclampsia)", sections: cotdsSections(true), lines: cotdsLines(true) }
   ];
 
   // Salpingectomy: VA 30 Dec 14:55. Available on all four caesarean templates.

@@ -7,6 +7,7 @@ const E = require("../js/engine.js");
 const T = require("../js/templates.js");
 const TODAY = new Date(2026, 11, 30);
 const HPE = "To trace HPE of right and left fallopian tube report";
+const HPE_ADDED = "To trace histopathology report of right and left fallopian tube";
 
 function filled(t) {
   const v = E.sampleValues(t);
@@ -63,12 +64,14 @@ for (const t of T.TEMPLATES) {
     } else {
       v.btl = "";
       assert.ok(!E.noteText(t, v, true).includes(HPE));
+      assert.ok(!E.noteText(t, v, true).includes(HPE_ADDED));
       v.btl = "yes";
       const out = E.noteText(t, v, true);
-      assert.equal(out.split(HPE).length - 1, 1);
+      assert.equal(out.split(HPE_ADDED).length - 1, 1);
+      assert.ok(!out.includes(HPE));
       // line is in the plan, after the last plan item
       const lines = E.renderLines(t, v);
-      const i = lines.findIndex(l => l.includes(HPE));
+      const i = lines.findIndex(l => l.includes(HPE_ADDED));
       assert.ok(i > lines.findIndex(l => /^(Plan:|POST OPERATIVE ORDERS)$/.test(l)));
       assert.equal(i, lines.length - 1);
     }

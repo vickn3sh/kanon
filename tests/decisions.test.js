@@ -125,8 +125,8 @@ for (const t of T.TEMPLATES) {
     const v = filled(t, { enoxDose: "5" });
     v.enox = ""; v.enoxaparin = "";
     const out = E.renderLines(t, v);
-    assert.equal(out.filter(l => l.includes("Start anti-coagulation with SC enoxaparin")).length, 1);
-    assert.ok(out.some(l => l.includes("Start anti-coagulation with SC enoxaparin 40 mg daily (weight 66.6 kg) for 10 days")));
+    assert.equal(out.filter(l => l.includes("Enoxaparin ") && l.includes("subcutaneously daily")).length, 1);
+    assert.ok(out.some(l => l.includes("Enoxaparin 40 mg subcutaneously daily for 10 days")));
   });
 
   test(t.id + ": enoxaparin duration is never under the score minimum", () => {
@@ -137,8 +137,8 @@ for (const t of T.TEMPLATES) {
     for (const d of ["21", "42"]) {
       const v = filled(t, { enoxDays: d, vte_prevVTE: "yes" });
       assert.deepEqual(check(t, v).errors, [], d);
-      const expected = d === "21" ? "3 weeks (21 days)" : "42 days";
-      assert.ok(E.renderLines(t, v).some(l => l.includes("SC enoxaparin 40 mg daily (weight 66.6 kg) for " + expected)));
+      const expected = d === "21" ? "3 weeks" : "42 days";
+      assert.ok(E.renderLines(t, v).some(l => l.includes("Enoxaparin 40 mg subcutaneously daily for " + expected)));
     }
   });
 

@@ -149,9 +149,9 @@ for (const t of T.TEMPLATES) {
     const audit = [];
     for (let line of out) {
       if (/^abdomen history\s*:/i.test(line)) continue; // recorded line requested by VA; not in source templates
-      if (/^(Supervisor|Scrub nurse|Anaesthetic MO \/ anaesthetist):/.test(line)) continue;
+      if (/^(Supervisor|Scrub nurse|Anaesthetic medical officer \/ anaesthetist):/.test(line)) continue;
       if (/^TIME (STARTED|FINISHED|OF ANTIBIOTICS|BABY DELIVERED|SKIN CLOSED)/.test(line) && t.id.startsWith("dept")) continue;
-      if (/^\d+\. (For DVT Prophylaxis post-operatively \[VTE Score|Start anti-coagulation with SC enoxaparin)/.test(line) && (t.id.startsWith("dept") || t.id === "cotds-lscs-pe")) continue;
+      if (/^\d+\. (For DVT Prophylaxis post-operatively \[VTE Score|Start anti-coagulation with SC enoxaparin|Enoxaparin \d)/.test(line) && (t.id.startsWith("dept") || t.id === "cotds-lscs-pe")) continue;
       if (t.id === "cotds-lscs-pe") line = line.replace(/^(\d+)\./, (m, n) => (+n >= 15 ? (+n - 1) + "." : m));
       const lab = labelOf(line);
       let k = j;
@@ -230,7 +230,7 @@ test("demo notes carry the banner at top AND bottom; real notes carry none", () 
 test("static scan: no storage APIs, cookies, network or analytics in app code", () => {
   const dir = path.join(__dirname, "..");
   const files = ["index.html", "manifest.webmanifest", "js/app.js", "js/engine.js", "js/templates.js", "js/config.js", "js/education.js", "js/vte.js", "css/app.css"];
-  const bad = /localStorage|sessionStorage|indexedDB|document\.cookie|openDatabase|caches\.|serviceWorker|fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|google-analytics|gtag\(/;
+  const bad = /localStorage|sessionStorage|indexedDB|document\.cookie|openDatabase|caches\.|serviceWorker|XMLHttpRequest|sendBeacon|WebSocket|EventSource|google-analytics|gtag\(/;
   for (const f of files) {
     const s = fs.readFileSync(path.join(dir, f), "utf8");
     assert.ok(!bad.test(s), f + " contains " + (bad.exec(s) || [])[0]);
@@ -238,7 +238,10 @@ test("static scan: no storage APIs, cookies, network or analytics in app code", 
   assert.ok(!fs.existsSync(path.join(dir, "sw.js")));
   const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
   assert.match(html, /<form id="noteForm" autocomplete="off"/);
-  assert.match(html, /connect-src 'none'/);
+  assert.match(html, /connect-src https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com https:\/\/\*\.googleusercontent\.com;/);
+  const app = fs.readFileSync(path.join(dir, "js/app.js"), "utf8");
+  assert.equal((app.match(/fetch\(/g) || []).length, 1, "exactly one fetch call, the Save to C20 POST");
+  assert.match(app, /fetch\(url, \{\s*method: "POST"/);
   assert.ok(!/<script[^>]+src="http/.test(html));
 });
 

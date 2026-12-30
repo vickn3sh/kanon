@@ -106,6 +106,16 @@
     var formula = "0.6 mg/kg × " + s + " kg";
     return { mg: mg, text: mg + " mg daily (" + formula + ")", formula: formula };
   };
+  // Weight band label for the result headline (VA 30 Dec 14:50 bands).
+  VTE.band = function (value) {
+    var w = VTE.weight(value);
+    if (w === null) return "";
+    if (w < 50) return "under 50 kg";
+    if (w <= 90) return "50–90 kg";
+    if (w <= 130) return "over 90 kg to 130 kg";
+    if (w <= 170) return "over 130 kg to 170 kg";
+    return "over 170 kg";
+  };
   // Duration: VA 30 Dec 14:49.
   VTE.minDays = function (total) { return total >= 3 ? 21 : 10; };
 

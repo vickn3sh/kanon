@@ -30,7 +30,7 @@
   // ---------- template picker ----------
   var sel = $("tplSelect");
   TAPI.TEMPLATES.forEach(function (t) {
-    sel.appendChild(el("option", { value: t.id }, t.group + " – " + t.name));
+    sel.appendChild(el("option", { value: t.id }, t.group + " – " + (t.displayName || t.name)));
   });
 
   // ---------- form ----------
@@ -45,7 +45,7 @@
       if (f.fixed) { cb.disabled = true; values[f.id] = "yes"; }
       cb.addEventListener("change", function () { setValue(f.id, cb.checked ? "yes" : ""); refreshVisibility(); invalidate(); updateHpeLock(); updateVte(); });
       cl.appendChild(cb);
-      cl.appendChild(el("span", null, f.label + (f.fixed ? " (this template is LSCS with BTL)" : "")));
+      cl.appendChild(el("span", null, f.label + (f.fixed ? " (this template is lower segment caesarean section with bilateral tubal ligation)" : "")));
       wrap.appendChild(cl);
       if (f.id === "salp") wrap.appendChild(el("p", { class: "hint hpe-lock", id: "salpLock" }));
       if (f.id === "btl") {
@@ -67,7 +67,7 @@
         if (String(values[f.id]) === String(i)) inp.checked = true;
         inp.addEventListener("change", function () { setValue(f.id, String(i)); refreshVisibility(); invalidate(); });
         lab.appendChild(inp);
-        lab.appendChild(el("span", null, opt.replace(/\{(\w+)(?:\|\w+)?\}/g, "…")));
+        lab.appendChild(el("span", null, displayOption(opt).replace(/\{(\w+)(?:\|\w+)?\}/g, "…")));
         box.appendChild(lab);
       });
       wrap.appendChild(box);
@@ -81,9 +81,7 @@
       input = el("select", { id: id, autocomplete: "off" });
       input.appendChild(el("option", { value: "" }, f.emptyLabel || "Choose…"));
       f.options.forEach(function (o) {
-        var classification = ["utSuture", "rectus", "subcut", "deptSubcut", "skin"].indexOf(f.id) >= 0 && o !== "Not closed"
-          ? (E.SUTURE_CLASS[o] ? " (" + E.SUTURE_CLASS[o] + ")" : " (classification not stated)") : "";
-        input.appendChild(el("option", { value: o }, o + classification));
+        input.appendChild(el("option", { value: o }, displayOption(o)));
       });
       input.value = values[f.id] || "";
     } else if (f.type === "textarea") {
@@ -167,6 +165,21 @@
     total.appendChild(el("span", null, "Total score"));
     total.appendChild(el("strong", null, String(sc.total)));
     res.appendChild(total);
+    // VA's rule, shown prominently; the same dose and duration drive the plan line.
+    var head = el("div", { class: "vte-plan", id: "vtePlanHeadline" });
+    var dose = VTE.dose(values.matWeight);
+    var days = E.planDays(sc.total, values);
+    var dur = days === 21 ? "3 weeks" : days + " days";
+    if (dose) {
+      head.appendChild(el("p", { class: "vte-plan-head" }, "Enoxaparin " + dose.mg + " mg daily for " + dur + (sc.total >= 4 ? " (specialist to decide)" : "")));
+      var w = String(values.matWeight).trim();
+      head.appendChild(el("p", { class: "vte-plan-sub" }, "Weight " + w + " kg" + (session.demo && w === "66.6" ? " (DUMMY)" : "") + " · band " + VTE.band(w) + (dose.formula ? " · " + dose.formula : "")));
+    } else {
+      head.appendChild(el("p", { class: "vte-plan-head" }, "Enoxaparin dose for " + dur + (sc.total >= 4 ? " (specialist to decide)" : "")));
+      head.appendChild(el("p", { class: "vte-plan-sub" }, "Enter the maternal weight to calculate the dose."));
+    }
+    res.appendChild(head);
+    res.appendChild(el("p", { class: "vte-ref-label" }, "KKM 2017 reference (as printed):"));
     VTE.recommendations(sc.total).forEach(function (r) {
       res.appendChild(el("p", { class: "vte-rec-label" }, "Postnatal, score " + r.score + ":"));
       res.appendChild(el("p", { class: "vte-rec" }, r.text));
@@ -182,6 +195,23 @@
       }
     }
   }
+
+  // Display text for choices. The stored value, and so the note wording, is unchanged.
+  // VA 30 Dec 15:00: no acronyms in UI labels. Options that are verbatim template wording
+  // (drug names, suture names) are shown as written.
+  var OPTION_DISPLAY = {
+    "IC": "Identity card",
+    "Other ID": "Other identity document",
+    "ICU": "Intensive care unit",
+    "HDU": "High dependency unit",
+    "Encourage ambulation (after GA)": "Encourage ambulation (after general anaesthesia)",
+    "Take post-op FBC only if indicated": "Take post-operative full blood count only if indicated",
+    "FBC 6 hours post-op at {fbcTime} or earlier if indicated": "Full blood count 6 hours post-operatively at {fbcTime} or earlier if indicated",
+    "STO on {stoDate}": "Skin suture removal on {stoDate}",
+    "For ERCS": "For elective repeat caesarean section",
+    "Allow VBAC next pregnancy": "Allow vaginal birth after caesarean in next pregnancy"
+  };
+  function displayOption(o) { return OPTION_DISPLAY[o] || o; }
 
   function setValue(id, v) {
     values[id] = v;
@@ -224,7 +254,7 @@
     if (chip) {
       var sto = E.needsSTO(values);
       chip.hidden = !sto;
-      chip.textContent = sto ? (E.stoRange(values) ? "Locked: STO on " + E.stoRange(values) : "Locked: STO on days 12–14. Enter the operation date.") : "";
+      chip.textContent = sto ? (E.stoRange(values) ? "Locked: Removal of skin sutures on day 12–14 (" + E.stoRange(values) + ")" : "Locked: Removal of skin sutures on day 12–14. Enter the operation date.") : "";
     }
     var anLabel = document.querySelector('label[for="in_anaesTime"]');
     if (anLabel) {
@@ -248,15 +278,15 @@
     var sl = $("salpLock");
     if (sl) {
       sl.textContent = values.salp === "yes"
-        ? (E.salpLine(values) ? "Plan will include (locked, cannot be removed while salpingectomy is done): " + E.salpLine(values) : "Select the side. The plan then adds a locked HPE tracing line.")
+        ? (E.salpLine(values) ? "Plan will include (locked, cannot be removed while salpingectomy is done): " + E.salpLine(values) : "Select the side. The plan then adds a locked histopathology tracing line.")
         : "";
       sl.hidden = values.salp !== "yes";
     }
     var lk = $("hpeLock");
     if (!lk) return;
     lk.textContent = btlDone()
-      ? "Plan will include (locked, cannot be removed while BTL is done): To trace HPE of right and left fallopian tube report"
-      : "Tick only if bilateral tubal ligation was done. The plan then adds the HPE tracing line.";
+      ? (tpl.btlAlways ? "Plan will include (locked, cannot be removed while bilateral tubal ligation is done): To trace HPE of right and left fallopian tube report" : "Plan will include (locked, cannot be removed while bilateral tubal ligation is done): To trace histopathology report of right and left fallopian tube")
+      : "Tick only if bilateral tubal ligation was done. The plan then adds the histopathology tracing line.";
   }
 
   function updateDemo() {
@@ -272,6 +302,7 @@
       $("copyStatus").textContent = "";
       $("noteText").textContent = $("printText").textContent = $("copyFallback").value = "";
     }
+    updateSave();
   }
 
   function clearMarks() {
@@ -321,8 +352,8 @@
     $("noteText").textContent = bodyText(lastNote);
     $("hpeNote").hidden = !btlDone() && !E.salpLine(values);
     $("hpeNote").textContent = [
-      btlDone() ? "BTL done: the HPE tracing line is locked in the plan." : "",
-      E.salpLine(values) ? "Salpingectomy done: the salpingectomy HPE tracing line is locked in the plan." : ""
+      btlDone() ? "Bilateral tubal ligation done: the histopathology tracing line is locked in the plan." : "",
+      E.salpLine(values) ? "Salpingectomy done: the salpingectomy histopathology tracing line is locked in the plan." : ""
     ].filter(Boolean).join(" ");
     $("bannerTop").hidden = !demo;
     $("bannerBottom").hidden = !demo;
@@ -339,6 +370,8 @@
     $("copyFallback").hidden = true;
     $("copyFallbackLabel").hidden = true;
     $("output").hidden = false;
+    $("saveC20Status").textContent = "";
+    updateSave();
     $("output").scrollIntoView({ block: "start" });
   }
 
@@ -396,6 +429,95 @@
   });
   window.addEventListener("beforeprint", function () { preparePrint(); });
 
+
+  // ---------- Save to C20 (VA 30 Dec 14:57: "Needs to go into first build") ----------
+  // Real notes only. The passcode is read at the tap, cleared at once, and never stored.
+  // The only network request the app can make is this POST, to the configured URL, after the tap.
+  var saveBusy = false;
+  function c20Url() {
+    var u = String(CFG.C20_SAVE_URL || "").trim();
+    return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u) ? u : "";
+  }
+  function saveBlockedByDemo() {
+    if (session.demo || E.looksDummy(values)) return true;
+    if (!lastNote || lastNote.demo) return true;
+    var n = String(values.name || "").trim().toUpperCase();
+    if (n === E.DEMO_NAME) return true;
+    var ic = String(values.ic || "");
+    var d = ic.replace(/\D/g, "");
+    if (d.length === 12 && /^0+$/.test(d)) return true;
+    if (/DEMO/i.test(ic)) return true;
+    if (lastNote.text.indexOf(E.DEMO_BANNER) >= 0) return true;
+    return false;
+  }
+  function updateSave() {
+    var box = $("saveC20");
+    if (!box) return;
+    var show = !!lastNote && !$("output").hidden && !saveBlockedByDemo();
+    box.hidden = !show;
+    var btn = $("btnSaveC20");
+    var pass = $("c20Pass");
+    if (!show) {
+      btn.disabled = true;
+      pass.disabled = true;
+      pass.value = "";
+      $("saveC20Status").textContent = "";
+      return;
+    }
+    pass.disabled = false;
+    var url = c20Url();
+    btn.disabled = saveBusy || !url;
+    btn.textContent = url ? "Save to C20" : "Save to C20 (not configured)";
+    if (!url && !$("saveC20Status").textContent) $("saveC20Status").textContent = "Save to C20 is not configured.";
+  }
+  function procedureFor() { return tpl.id; }
+
+  $("btnSaveC20").addEventListener("click", function () {
+    var pass = $("c20Pass");
+    var code = pass.value;
+    pass.value = "";
+    if (saveBusy || saveBlockedByDemo() || !lastNote) { updateSave(); return; }
+    var url = c20Url();
+    if (!url) { updateSave(); return; }
+    if (!code) { $("saveC20Status").textContent = "Type the passcode before saving."; return; }
+    var note = lastNote;
+    var payload = {
+      v: 1,
+      passcode: code,
+      templateId: procedureFor(),
+      opDate: String(values.opDate || ""),
+      name: String(values.name || "").trim(),
+      idType: String(values.idType || "IC"),
+      id: String(values.ic || "").trim(),
+      note: note.text
+    };
+    code = null;
+    saveBusy = true;
+    $("btnSaveC20").disabled = true;
+    $("saveC20Status").textContent = "Saving…";
+    var finish = function (msg) {
+      saveBusy = false;
+      pass.value = "";
+      $("saveC20Status").textContent = msg;
+      updateSave();
+      $("saveC20Status").textContent = msg;
+    };
+    var generic = "Could not save to C20. Nothing was confirmed as saved. Try again, or copy or print the note.";
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload),
+      credentials: "omit",
+      redirect: "follow",
+      referrerPolicy: "no-referrer",
+      cache: "no-store"
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      payload.passcode = "";
+      if (j && j.ok === true && typeof j.docName === "string" && j.docName) finish("Saved to C20: " + j.docName);
+      else finish(generic);
+    }, function () { payload.passcode = ""; finish(generic); });
+  });
+
   function resetAll(keepTemplate) {
     E.newPatient(session);
     if (!keepTemplate) { tpl = TAPI.TEMPLATES[0]; sel.value = tpl.id; }
@@ -411,6 +533,7 @@
     $("bannerTop").hidden = true;
     $("bannerBottom").hidden = true;
     updateDemo();
+    updateSave();
     window.scrollTo(0, 0);
   }
 
