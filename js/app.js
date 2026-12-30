@@ -29,8 +29,10 @@
 
   // ---------- template picker ----------
   var sel = $("tplSelect");
+  var groups = {};
   TAPI.TEMPLATES.forEach(function (t) {
-    sel.appendChild(el("option", { value: t.id }, t.group + " – " + (t.displayName || t.name)));
+    if (!groups[t.group]) { groups[t.group] = el("optgroup", { label: t.group }); sel.appendChild(groups[t.group]); }
+    groups[t.group].appendChild(el("option", { value: t.id }, t.group + " – " + (t.displayName || t.name)));
   });
 
   // ---------- form ----------
@@ -47,14 +49,9 @@
       cl.appendChild(cb);
       cl.appendChild(el("span", null, f.label + (f.fixed ? " (this template is lower segment caesarean section with bilateral tubal ligation)" : "")));
       wrap.appendChild(cl);
-      if (f.id === "salp") wrap.appendChild(el("p", { class: "hint hpe-lock", id: "salpLock" }));
       if (f.id === "btl") {
         var lk = el("p", { class: "hint hpe-lock", id: "hpeLock" });
         wrap.appendChild(lk);
-      }
-      if (f.id === "finishNextDay") {
-        var fd = el("p", { class: "hint", id: "finishDateHint" });
-        wrap.appendChild(fd);
       }
       return wrap;
     }
@@ -95,6 +92,8 @@
       input.value = values[f.id] || "";
     }
     input.setAttribute("data-input", f.id);
+    if (f.locked) { input.setAttribute("readonly", "readonly"); input.setAttribute("aria-readonly", "true"); input.setAttribute("tabindex", "-1"); input.classList.add("locked"); }
+    if (f.digitsOnly) input.setAttribute("pattern", "[0-9]*");
     var ev = (f.type === "select" || f.type === "date" || f.type === "time") ? "change" : "input";
     input.addEventListener(ev, function () { setValue(f.id, input.value); refreshVisibility(); invalidate(); updateVte(); });
     if (ev !== "change") input.addEventListener("change", function () { setValue(f.id, input.value); invalidate(); });
@@ -104,6 +103,8 @@
       wu.appendChild(el("span", { class: "unit" }, f.unit));
       wrap.appendChild(wu);
     } else wrap.appendChild(input);
+    if (f.id === "finishTime") wrap.appendChild(el("p", { class: "hint", id: "finishDateHint", "aria-live": "polite" }));
+    if (f.id === "enoxTime") wrap.appendChild(el("p", { class: "hint", id: "enoxStartHint", "aria-live": "polite" }));
     if (f.id === "abdomen") wrap.appendChild(el("p", { class: "hint", id: "nextPregLocked", "aria-live": "polite" }));
     if (f.id === "matWeight") wrap.appendChild(el("p", { class: "dose-result", id: "enoxDoseResult", "aria-live": "polite" }));
     if (f.id === "skin") wrap.appendChild(el("p", { class: "sto-chip", id: "stoChip", "aria-live": "polite" }));
@@ -190,12 +191,24 @@
     var fd = $("finishDateHint");
     if (fd) {
       fd.textContent = "";
-      if (values.finishNextDay === "yes" && E.parseDate(values.opDate)) {
+      if (E.finishedNextDay(values) && E.parseDate(values.opDate)) {
         var d = E.parseDate(values.opDate);
         var nd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-        fd.textContent = "Finish date: " + E.fmtDate(nd.getFullYear() + "-" + String(nd.getMonth() + 1).padStart(2, "0") + "-" + String(nd.getDate()).padStart(2, "0")) + " (the day after the operation date)";
+        fd.textContent = "Finished after midnight: finish date " + E.fmtDate(nd.getFullYear() + "-" + String(nd.getMonth() + 1).padStart(2, "0") + "-" + String(nd.getDate()).padStart(2, "0")) + " (the day after the operation date, automatic)";
       }
     }
+  }
+
+  // VA 30 Dec 16:02 item 13: enoxaparin start is calculated and locked.
+  function syncEnoxStart() {
+    var es = E.enoxStart(values);
+    if ("enoxTime" in values) values.enoxTime = es ? es.time : "";
+    if ("enoxDate" in values) values.enoxDate = es ? es.iso : "";
+    var ti = $("in_enoxTime"), di = $("in_enoxDate");
+    if (ti) ti.value = es ? es.time : "";
+    if (di) di.value = es ? es.iso : "";
+    var h = $("enoxStartHint");
+    if (h) h.textContent = es ? "Automatic: " + es.text + (es.delayed ? " (6 hours after finishing is after 17:00, so the next morning)" : "") : "Calculated from the operation date and finish time.";
   }
 
   // Display text for choices. The stored value, and so the note wording, is unchanged.
@@ -213,7 +226,14 @@
     "For ERCS": "For elective repeat caesarean section",
     "Allow VBAC next pregnancy": "Allow vaginal birth after caesarean in next pregnancy"
   };
-  function displayOption(o) { return OPTION_DISPLAY[o] || o; }
+  // VA 30 Dec 16:02 item 9: liquor shown in full words (no acronyms); the note prints the stored full text.
+  var LIQUOR_DISPLAY = {
+    "Clear liquor": "Clear",
+    "Light meconium-stained liquor": "Light meconium-stained",
+    "Moderate meconium-stained liquor": "Moderate meconium-stained",
+    "Thick meconium-stained liquor": "Thick meconium-stained"
+  };
+  function displayOption(o) { return LIQUOR_DISPLAY[o] || OPTION_DISPLAY[o] || (TAPI.SUTURE_DISPLAY && TAPI.SUTURE_DISPLAY[o]) || o; }
 
   function setValue(id, v) {
     values[id] = v;
@@ -240,7 +260,7 @@
   }
 
   function refreshVisibility() {
-    if (typeof updateHpeLock === "function" && $("salpLock")) updateHpeLock();
+    syncEnoxStart();
     var nextBox = $("nextPregLocked");
     if (nextBox) {
       var pregnancy = E.nextPregnancy(tpl, values);
@@ -277,18 +297,11 @@
 
   function btlDone() { return !!tpl.btlAlways || values.btl === "yes"; }
   function updateHpeLock() {
-    var sl = $("salpLock");
-    if (sl) {
-      sl.textContent = values.salp === "yes"
-        ? (E.salpLine(values) ? "Plan will include (locked, cannot be removed while salpingectomy is done): " + E.salpLine(values) : "Select the side. The plan then adds a locked histopathology tracing line.")
-        : "";
-      sl.hidden = values.salp !== "yes";
-    }
     var lk = $("hpeLock");
     if (!lk) return;
     lk.textContent = btlDone()
-      ? (tpl.btlAlways ? "Plan will include (locked, cannot be removed while bilateral tubal ligation is done): To trace HPE of right and left fallopian tube report" : "Plan will include (locked, cannot be removed while bilateral tubal ligation is done): To trace histopathology report of right and left fallopian tube")
-      : "Tick only if bilateral tubal ligation was done. The plan then adds the histopathology tracing line.";
+      ? "Plan will include (locked, cannot be removed while Bilateral Tubal Ligation is done): To trace histopathological examination report of right and left fallopian tube / To call patient if result abnormal"
+      : "Tick only if Bilateral Tubal Ligation was done. The plan then adds the histopathological examination tracing line and the call-back line.";
   }
 
   function updateDemo() {
@@ -352,11 +365,8 @@
     var text = E.noteText(tpl, values, demo);
     lastNote = { text: text, demo: demo };
     $("noteText").textContent = bodyText(lastNote);
-    $("hpeNote").hidden = !btlDone() && !E.salpLine(values);
-    $("hpeNote").textContent = [
-      btlDone() ? "Bilateral tubal ligation done: the histopathology tracing line is locked in the plan." : "",
-      E.salpLine(values) ? "Salpingectomy done: the salpingectomy histopathology tracing line is locked in the plan." : ""
-    ].filter(Boolean).join(" ");
+    $("hpeNote").hidden = !btlDone();
+    $("hpeNote").textContent = btlDone() ? "Bilateral Tubal Ligation done: the histopathological examination tracing line and the call-back line are locked in the plan." : "";
     $("bannerTop").hidden = !demo;
     $("bannerBottom").hidden = !demo;
     var wb = $("outWarn");
@@ -564,7 +574,7 @@
     values = E.sampleValues(tpl);
     invalidate();
     values.opDate = todayISO();
-    if ("enoxDate" in values) values.enoxDate = todayISO();
+    syncEnoxStart();
     lastNote = null;
     $("output").hidden = true;
     renderForm();

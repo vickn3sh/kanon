@@ -48,7 +48,7 @@
     var d = parseDate(values.opDate);
     var ft = parseTime(values.finishTime);
     if (!d || ft === null) return null;
-    var dayOffset = values.finishNextDay === "yes" ? 1 : 0;
+    var dayOffset = finishedNextDay(values) ? 1 : 0;
     var finish = new Date(d.getFullYear(), d.getMonth(), d.getDate() + dayOffset, Math.floor(ft / 60), ft % 60);
     var plus = new Date(finish.getFullYear(), finish.getMonth(), finish.getDate() + 1, finish.getHours(), finish.getMinutes());
     var target;
@@ -66,32 +66,73 @@
     return w ? "Wound inspection on " + w.date + " at " + w.time : "Wound inspection on";
   }
 
+  // VA 30 Dec 16:02 item 6: "Finished after midnight should be automatic". An end clock time earlier than the
+  // start clock time means the operation finished on the next day. Equal times are rejected.
+  function finishedNextDay(values) {
+    var st = parseTime(values.startTime), ft = parseTime(values.finishTime);
+    return st !== null && ft !== null && ft < st;
+  }
+  function finishDateISO(values) {
+    if (!parseDate(values.opDate)) return "";
+    return finishedNextDay(values) ? addDays(values.opDate, 1) : values.opDate;
+  }
+  function ddmmyyyy(d) { return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear(); }
+  function hhmmOf(d) { return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+  // Enoxaparin start: VA 30 Dec 16:02 item 13. End datetime + 6 h; if later than 17:00 on that day, next day 08:00
+  // (08:00 = STW assumption, OPEN). Exactly 17:00 stays 17:00. A result from 00:00 to 08:00 is kept (OPEN).
+  function enoxStart(values) {
+    var d = parseDate(values.opDate);
+    var ft = parseTime(values.finishTime);
+    if (!d || ft === null) return null;
+    var off = finishedNextDay(values) ? 1 : 0;
+    var plus = new Date(d.getFullYear(), d.getMonth(), d.getDate() + off, Math.floor(ft / 60) + 6, ft % 60);
+    var mins = plus.getHours() * 60 + plus.getMinutes();
+    var delayed = mins > 17 * 60;
+    if (delayed) plus = new Date(plus.getFullYear(), plus.getMonth(), plus.getDate() + 1, 8, 0);
+    return { date: ddmmyyyy(plus), time: hhmmOf(plus), iso: localISO(plus), delayed: delayed,
+      earlyMorning: !delayed && mins <= 8 * 60,
+      text: "Start enoxaparin on " + ddmmyyyy(plus) + " at " + hhmmOf(plus) };
+  }
+
   function needsSTO(values) {
     var c = TAPI.SUTURE_CLASS[values.skin];
     return c === "non-absorbable" || c === "staples";
   }
+  // VA 30 Dec 16:02 item 6: day 12-14 counted from the real finish date (the next day when finished after midnight).
+  // Only the skin layer decides (values.skin); the rectus sheath never triggers removal.
   function stoRange(values) {
-    if (!parseDate(values.opDate)) return "";
-    return fmtDate(addDays(values.opDate, 12)) + " – " + fmtDate(addDays(values.opDate, 14));
+    var base = finishDateISO(values);
+    if (!base) return "";
+    return fmtDate(addDays(base, 12)) + " – " + fmtDate(addDays(base, 14));
   }
   function nonSpinalPE(tpl, values) {
-    return tpl.id === "cotds-lscs-pe" && ["general anaesthesia", "epidural", "combined spinal-epidural"].indexOf(values.anaesthesia) >= 0;
+    return tpl.id === "cotds-lscs-pe" && ["General Anaesthesia", "Epidural Anaesthesia", "Combined Spinal Epidural Anaesthesia"].indexOf(values.anaesthesia) >= 0;
   }
   function fieldLabel(tpl, f, values) {
     if (f.id === "anaesTime" && nonSpinalPE(tpl, values)) return "TIME OF ANAESTHESIA";
     return f.label;
   }
+  // VA 30 Dec 16:02 item 3: Virgin Abdomen means 0 previous caesarean sections; otherwise the entered count.
+  function prevCSCount(values) {
+    if (values.abdomen === "Virgin Abdomen") return 0;
+    if (values.abdomen !== "Previous Laparotomy (any indication)") return null;
+    var s = String(values.prevCS === undefined || values.prevCS === null ? "" : values.prevCS).trim();
+    if (!/^\d+$/.test(s)) return null;
+    return +s;
+  }
+
   function abdomenConflict(values) {
     var text = [values.preop || "", values.postop || ""].join(" \n ");
-    if (values.abdomen === "Virgin abdomen") {
+    var count = prevCSCount(values);
+    if (count === 0) {
       // Remove explicit negated phrases before looking for previous caesarean or scar.
       var positive = text.replace(/\b(?:no|without|not)\s+(?:a\s+)?(?:previous\s+(?:lscs|cs|caesarean(?:s)?(?:\s+section)?|cesarean(?:s)?(?:\s+section)?)|scar(?:s)?|uterine\s+scar)\b/gi, " ");
       var m = positive.match(/\b(?:previous|prev\.?|prior)\s+(?:lscs|cs|caesarean(?:s)?|cesarean(?:s)?)\b|\bscars?\b/i);
-      if (m) return "The diagnosis mentions \"" + m[0] + "\", but Abdomen history is \"Virgin abdomen\". Correct the diagnosis or the abdomen history.";
+      if (m) return "The diagnosis mentions \"" + m[0] + "\", but the number of previous caesarean sections is 0 (\"" + values.abdomen + "\"). Correct the diagnosis or the abdomen history.";
     }
-    if (values.abdomen === "Previous caesarean section") {
+    if (count !== null && count >= 1) {
       var p = text.match(/\b(?:primary|no\s+(?:uterine\s+)?scar(?:s)?)\b/i);
-      if (p) return "The diagnosis mentions \"" + p[0] + "\", but Abdomen history is \"Previous caesarean section\". Correct the diagnosis or the abdomen history.";
+      if (p) return "The diagnosis mentions \"" + p[0] + "\", but the number of previous caesarean sections is " + count + ". Correct the diagnosis or the abdomen history.";
     }
     return "";
   }
@@ -99,24 +140,31 @@
   // Next pregnancy: VA 30 Dec 14:54. Automatically determined by abdomen history.
   function nextPregnancy(tpl, values) {
     // VA 30 Dec 15:00: no acronyms in lines Kanon generates.
-    if (values.abdomen === "Previous caesarean section") {
-      return "For elective repeat caesarean section in next pregnancy";
-    }
-    if (values.abdomen === "Virgin abdomen") {
-      if (tpl.id === "dept-lscs") return "Allow vaginal birth after caesarean in next pregnancy";
-      if (tpl.id.indexOf("cotds") === 0) return "Allow Trial of Labour After Caesarean Section";
-    }
-    return "";
+    // VA 30 Dec 16:02 item 3: elective repeat caesarean section when the number of previous caesarean sections is 1 or more.
+    var count = prevCSCount(values);
+    if (count === null) return "";
+    if (count >= 1) return "For elective repeat caesarean section in next pregnancy";
+    return "Allow Trial of Labour After Caesarean Section";
   }
 
-  function salpLine(values) {
-    if (values.salp !== "yes") return "";
-    var side = ["right", "left", "bilateral"].indexOf(values.salpSide) >= 0 ? values.salpSide : "";
-    return side ? "To trace histopathology report of " + side + " salpingectomy specimen; to call patient if result abnormal" : "";
-  }
+  // VA 30 Dec 16:05 item 14: the separate salpingectomy option is removed. Bilateral Tubal Ligation carries the
+  // histopathological examination tracing line and the call-back wording.
+  var BTL_CALL = "To call patient if result abnormal";
 
+  // Rest / ambulation follows the anaesthesia (VA 30 Dec 16:06 item 15). The template names only "(after spinal)"
+  // and "(after GA)"; for epidural and combined spinal epidural anaesthesia the choice stays manual (OPEN).
+  function restAuto(values) {
+    if (values.anaesthesia === "Spinal Anaesthesia") return "0";
+    if (values.anaesthesia === "General Anaesthesia") return "1";
+    return null;
+  }
   function isVisible(f, values) {
     if (f.id === "nextPreg") return false;
+    if (f.id === "rest") return restAuto(values) === null;
+    if (f.id === "restTill") {
+      var ra = restAuto(values);
+      if (ra !== null) return ra === "0";
+    }
     if ((f.id === "sutures" || f.id === "stoDate") && (needsSTO(values) || TAPI.SUTURE_CLASS[values.skin] === "absorbable")) return false;
     if (!f.showIf) return true;
     var ctl = values[f.showIf.field];
@@ -177,7 +225,7 @@
       if (!isVisible(f, values)) return;
       var v = values[f.id];
       var empty = v === undefined || v === null || String(v).trim() === "";
-      if (f.required && empty) errors.push({ field: f.id, label: f.label, msg: f.label + " is missing." });
+      if (f.required && empty && !f.locked && f.id !== "rest" && f.id !== "restTill") errors.push({ field: f.id, label: f.label, msg: f.label + " is missing." });
       if (!empty && f.type === "select" && f.options.indexOf(v) < 0)
         errors.push({ field: f.id, label: f.label, msg: f.label + ": \"" + v + "\" is not on the controlled list." });
       if (!empty && f.type === "choice" && f.options.indexOf(values["__choice_" + f.id]) < 0 && f.options.map(function (_, i) { return String(i); }).indexOf(String(v)) < 0)
@@ -196,6 +244,10 @@
         errors.push({ field: f.id, label: f.label, msg: f.label + " is not a valid time." });
     });
 
+    // VA 30 Dec 16:02 item 2: registration number is digits only.
+    if (byId.rn && values.rn !== undefined && values.rn !== null && String(values.rn).trim() !== "" && !/^\d+$/.test(String(values.rn).trim()))
+      errors.push({ field: "rn", label: byId.rn.label, msg: byId.rn.label + " must contain numbers only." });
+
     if (values.ic && String(values.ic).trim() !== "" && (!values.idType || values.idType === "IC")) {
       var p = icProblem(values.ic);
       if (p) errors.push({ field: "ic", label: byId.ic.label, msg: p });
@@ -213,7 +265,7 @@
     }
 
     // Other dates: not before the operation date (warnings), valid already checked
-    ["stoDate", "enoxDate"].forEach(function (id) {
+    ["stoDate"].forEach(function (id) {
       if (!byId[id]) return;
       var f = byId[id];
       if (!isVisible(f, values)) return;
@@ -223,21 +275,19 @@
 
     // Times
     var st = parseTime(values.startTime), ft = parseTime(values.finishTime);
-    if (st !== null && ft !== null) {
-      if (values.finishNextDay === "yes") {
-        // Finish is on the next day: allowed only if it is still within 24 hours of the start.
-        if (ft >= st) errors.push({ field: "finishNextDay", label: "Finished after midnight (next day)", msg: byId.finishTime.label + " is not earlier than " + byId.startTime.label + ", so it is not after midnight. Untick next day or check the times." });
-      } else if (ft <= st) {
-        errors.push({ field: "finishTime", label: byId.finishTime.label, msg: byId.finishTime.label + " must be after " + byId.startTime.label + ". If the operation passed midnight, tick \"Finished after midnight (next day)\"." });
-      }
+    if (st !== null && ft !== null && ft === st) {
+      // VA 30 Dec 16:02 item 6: an earlier finish time means the next day, automatically.
+      errors.push({ field: "finishTime", label: byId.finishTime.label, msg: byId.finishTime.label + " is the same as " + byId.startTime.label + ". Check the times." });
     }
+    if (byId.rest && restAuto(values) === null && String(values.rest === undefined || values.rest === null ? "" : values.rest).trim() === "")
+      errors.push({ field: "rest", label: byId.rest.label, msg: byId.rest.label + " is missing." });
+    if (byId.restTill && isVisible(byId.restTill, values) && String(values.restTill || "").trim() === "")
+      errors.push({ field: "restTill", label: byId.restTill.label, msg: byId.restTill.label + " is missing." });
     var minimum = VTE.minDays(VTE.score(values).total);
     if (byId.enoxDays && values.enoxDays !== undefined && String(values.enoxDays).trim() !== "" && +values.enoxDays < minimum)
       errors.push({ field: "enoxDays", label: byId.enoxDays.label, msg: "Enoxaparin duration cannot be under " + minimum + " days for this venous thromboembolism risk score." });
     if (byId.matWeight && values.matWeight !== undefined && values.matWeight !== null && String(values.matWeight).trim() !== "" && VTE.weight(values.matWeight) === null)
       errors.push({ field: "matWeight", label: byId.matWeight.label, msg: byId.matWeight.label + " must be a number greater than 0 and no more than " + VTE.MAX_WEIGHT + " kg." });
-    if (values.salp === "yes" && (tpl.btlAlways || values.btl === "yes") && ["right", "left", "bilateral"].indexOf(values.salpSide) >= 0)
-      warnings.push({ field: "salpSide", label: "Salpingectomy side", msg: "Both bilateral tubal ligation and salpingectomy are ticked for the same side (" + values.salpSide + "). Check that both procedures were done." });
     var conflict = abdomenConflict(values);
     if (conflict) errors.push({ field: "abdomen", label: "Abdomen history", msg: conflict });
     errors.concat(warnings).forEach(function (e) {
@@ -289,13 +339,18 @@
       });
     });
     if (v.subcut !== undefined) v.subcutOut = v.subcut === "Not closed" ? "" : v.subcut;
+    var ra = restAuto(values);
+    if (ra !== null && "rest" in values) {
+      var rf = allFields(tpl).filter(function (x) { return x.id === "rest"; })[0];
+      if (rf) v.rest = rf.options[+ra].replace(/\{(\w+)(?:\|(\w+))?\}/g, function (_, k) { return k === "restTill" ? fmtTime(values.restTill) : (values[k] || ""); });
+    }
     return v;
   }
 
   function renderLines(tpl, values, demo) {
     var v = resolveChoices(tpl, values);
     v.__enox = values.enox;
-    v.abdomenOut = values.abdomen ? (values.abdomen === "Previous caesarean section" ? values.abdomen + " (" + (values.prevCS || "") + ")" : values.abdomen) : "";
+    v.abdomenOut = values.abdomen ? (values.abdomen === "Previous Laparotomy (any indication)" ? values.abdomen + ", number of previous caesarean sections: " + (prevCSCount(values) === null ? "" : prevCSCount(values)) : values.abdomen) : "";
     var btlDone = tpl.btlAlways || values.btl === "yes";
     var score = VTE.score(values).total;
     v.vteScore = String(score);
@@ -305,6 +360,9 @@
     var planDays = days0(score, values);
     v.enoxLineOut = dose ? "Enoxaparin " + dose.mg + " mg subcutaneously daily for " + (planDays === 21 ? "3 weeks" : planDays + " days") : "";
     if (dose && score >= 4) v.enoxLineOut += " (specialist to decide)";
+    // VA 30 Dec 16:02 item 13: automatic start, printed in the plan.
+    var es = enoxStart(values);
+    if (v.enoxLineOut && es) v.enoxLineOut += ". " + es.text;
     var enteredW = values.matWeight === undefined || values.matWeight === null ? "" : String(values.matWeight).trim();
     v.enoxWeightOut = dose ? "weight " + dose.kg + " kg" + (String(dose.kg) !== enteredW ? " (entered " + enteredW + ")" : "") + (demo && enteredW === "66.6" ? ", DUMMY" : "") : "";
     var minDays = VTE.minDays(score);
@@ -315,7 +373,7 @@
     v.deptUtOut = values.utSuture ? " with " + values.utSuture : "";
     if (values.idType === "Passport" || values.idType === "Other ID") v.ic = String(values.ic || "") + " (" + values.idType + ")";
     v.finishDateOut = "";
-    if (values.finishNextDay === "yes") {
+    if (finishedNextDay(values)) {
       var od = parseDate(values.opDate);
       if (od) { var nd = new Date(od.getFullYear(), od.getMonth(), od.getDate() + 1); v.finishDateOut = " (" + fmtDate(nd.getFullYear() + "-" + String(nd.getMonth() + 1).padStart(2, "0") + "-" + String(nd.getDate()).padStart(2, "0")) + ")"; }
     }
@@ -330,14 +388,14 @@
     if (tpl.id.indexOf("dept") === 0 && values.anaesthesiaDept === "general anaesthesia") {
       lines = lines.filter(function (line) { return line !== "2. Spinal care 6H"; });
     }
-    if (tpl.id.indexOf("cotds") === 0) {
-      var first = "{firstLayer}";
+    {
+      var UTD = "Novosyn 1 (polyglactin 910)";
       if (values.utSuture) {
-        v.firstLayer = String(v.firstLayer || "").replace("Novosyn - 1", values.utSuture);
+        v.firstLayer = String(v.firstLayer || "").replace(UTD, values.utSuture);
       }
-      v.utSecond = values.utSuture || "Novosyn - 1";
+      v.utSecond = values.utSuture || UTD;
       lines = lines.map(function (line) {
-        if (line === "Second layer closed using continuous suturing with Novosyn - 1.") return "Second layer closed using continuous suturing with {utSecond}.";
+        if (line === "Second layer closed using continuous suturing with " + UTD + ".") return "Second layer closed using continuous suturing with {utSecond}.";
         return line;
       });
     }
@@ -356,10 +414,9 @@
       var original = lines[i];
       var wound = original.indexOf("{woundOut}") >= 0;
       if (wound) {
-        var deptWound = tpl.id.indexOf("dept") === 0;
-        var wl = (deptWound ? "11. " : original.slice(0, original.indexOf("{woundOut}"))) + woundLine(values);
-        // Department source text ends ", no need STO". Keep that part only when no removal line follows.
-        if (deptWound && !autoSTO) wl += ", no need STO";
+        // VA 30 Dec 16:06/16:07: plain COTDS plan item 13 "Wound inspection on 00 at 00hrs. No need to remove sutures / STO on 00."
+        var wl = original.slice(0, original.indexOf("{woundOut}")) + woundLine(values);
+        if (!autoSTO) wl += ". No need to remove sutures";
         out.push(wl);
         if (autoSTO) out.push("Removal of skin sutures on day 12–14 (" + stoRange(values) + ")");
         return;
@@ -372,17 +429,10 @@
       }
       out.push(line);
     });
-    if (tpl.id === "dept-lscs-btl" && values.abdomen === "Previous caesarean section") {
-      out.push("15. " + nextPregnancy(tpl, values));
-    }
-    if (salpLine(values)) {
-      var planStart = out.findIndex(function (l) { return l === "POST OPERATIVE ORDERS" || l === "Plan:"; });
-      var last = 0;
-      out.slice(Math.max(planStart, 0)).forEach(function (l) {
-        var m = /^(\d+)\.\s/.exec(l);
-        if (m) last = Math.max(last, +m[1]);
-      });
-      out.push((last + 1) + ". " + salpLine(values));
+    if (btlDone) {
+      // VA 30 Dec 16:05 item 14: call-back line follows the locked tracing line.
+      var ti = out.findIndex(function (l) { return l.indexOf("histopathological examination report of right and left fallopian tube") >= 0; });
+      if (ti >= 0) out.splice(ti + 1, 0, BTL_CALL);
     }
     return out;
   }
@@ -400,7 +450,7 @@
   function sampleValues(tpl) {
     var v = blankValues(tpl);
     var common = {
-      name: DEMO_NAME, ic: DEMO_IC, rn: "DEMO-RN-0000",
+      name: DEMO_NAME, ic: DEMO_IC, rn: "000000",
       opDate: "", startTime: "09:10", finishTime: "09:55"
     };
     Object.keys(common).forEach(function (k) { if (k in v) v[k] = common[k]; });
@@ -408,11 +458,11 @@
       surgeon: "DEMO SURGEON", assistant: "DEMO ASSISTANT", assistants: "DEMO ASSISTANT",
       supervisor: "DEMO SUPERVISOR", scrub: "DEMO SCRUB NURSE", circulating: "DEMO CIRCULATING NURSE",
       anaesthetist: "DEMO ANAESTHETIST", anaesAssist: "", anaesNurse: "",
-      antibiotic: "IV Cefazolin 2g STAT", engagement: "Not engaged", liquor: tpl.id.indexOf("cotds") === 0 ? "Clear." : "Clear",
-      urine: "Clear", sex: tpl.id.indexOf("cotds") === 0 ? "Female" : "girl", bw: tpl.id.indexOf("cotds") === 0 ? "3.10" : "3100",
-      apgar1: "9", apgar5: "10", ebl: "400", postopUrine: "Yes", bloodUrine: "No",
-      anaesthesia: "subarachnoid block", delivery: "Baby delivered (Forceps used)", cordClamp: "Cord clamping delayed by 1 minute",
-      firstLayer: "First layer of uterine incision closed with Novosyn - 1 (not locked)",
+      antibiotic: "IV Cefazolin 2g STAT", engagement: "Not engaged", liquor: "Clear liquor",
+      urine: "Clear", sex: "Female", bw: "3.10",
+      apgar1: "9", apgar5: "10", ebl: "400", postopUrine: "Clear", bloodUrine: "No",
+      anaesthesia: "Spinal Anaesthesia", delivery: "Baby delivered (Forceps used)", cordClamp: "Cord clamping delayed by 1 minute",
+      firstLayer: "First layer of uterine incision closed with Novosyn 1 (polyglactin 910) (not locked)",
       abxTime: "09:00", anaesTime: "08:50", incisionTime: "09:10", deliveryTime: "09:15", closedTime: "09:55",
       abgPh: "7.30", abgBe: "-2", abgHco3: "22", abgPco2: "45",
       complications: "Nil", matWeight: "66.6", enoxDays: "10", enoxTime: "00:00",
@@ -420,7 +470,7 @@
       sutures: "0", nextPreg: "0", woundTime: "10:00"
     };
     if ("abdomen" in v) {
-      v.abdomen = tpl.id === "dept-lscs-btl" ? "Virgin abdomen" : "Previous caesarean section";
+      v.abdomen = tpl.id === "dept-lscs-btl" ? "Virgin Abdomen" : "Previous Laparotomy (any indication)";
       v.prevCS = tpl.id === "dept-lscs-btl" ? "" : "1";
     }
     if (tpl.id === "dept-lscs-btl") {
@@ -439,7 +489,7 @@
     templateById: templateById, allFields: allFields, blankValues: blankValues, isVisible: isVisible,
     looksDummy: looksDummy, createSession: createSession, loadSample: loadSample, noteEdit: noteEdit, newPatient: newPatient,
     validate: validate, renderLines: renderLines, buildNote: buildNote, noteText: noteText, sampleValues: sampleValues,
-    salpLine: salpLine, woundInspection: woundInspection, woundLine: woundLine, planDays: days0, nextPregnancy: nextPregnancy, SUTURE_CLASS: TAPI.SUTURE_CLASS, needsSTO: needsSTO, stoRange: stoRange, fieldLabel: fieldLabel, abdomenConflict: abdomenConflict,
+    enoxStart: enoxStart, finishedNextDay: finishedNextDay, finishDateISO: finishDateISO, prevCSCount: prevCSCount, restAuto: restAuto, woundInspection: woundInspection, woundLine: woundLine, planDays: days0, nextPregnancy: nextPregnancy, SUTURE_CLASS: TAPI.SUTURE_CLASS, needsSTO: needsSTO, stoRange: stoRange, fieldLabel: fieldLabel, abdomenConflict: abdomenConflict,
     VTE: VTE, fmtDate: fmtDate, fmtTime: fmtTime, icProblem: icProblem, parseDate: parseDate, parseTime: parseTime
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

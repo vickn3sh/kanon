@@ -11,8 +11,8 @@ const V = require("../js/vte.js");
 const TODAY = new Date(2026, 11, 30);
 const R2 = "Consider prophylaxis for 10 days";
 const RMORE = "Consider prophylaxis for 10 days or longer, specialist to decide";
-const NL = "First layer of uterine incision closed with Novosyn - 1 (not locked)";
-const LK = "First layer of uterine incision closed with Novosyn - 1 (locked)";
+const NL = "First layer of uterine incision closed with Novosyn 1 (polyglactin 910) (not locked)";
+const LK = "First layer of uterine incision closed with Novosyn 1 (polyglactin 910) (locked)";
 const ABX = [
   "IV Cefazolin 2g STAT",
   "IV Cefazolin 3g STAT",
@@ -115,11 +115,16 @@ for (const t of T.TEMPLATES) {
     assert.equal(b.matWeight, "");
     assert.equal(b.enoxDays, "10");
     assert.equal(field(t, "enoxDose"), undefined);
-    for (const id of ["matWeight", "enoxDays", "enoxTime", "enoxDate"]) {
+    for (const id of ["matWeight", "enoxDays"]) {
       const f = field(t, id);
       assert.ok(f && f.required && !f.showIf, id);
       const v = filled(t); v[id] = "";
       assert.ok(hasErr(t, v, id), id);
+    }
+    // v1.1 (VA 30 Dec 16:02 item 13): enoxaparin time and date are automatic and locked.
+    for (const id of ["enoxTime", "enoxDate"]) {
+      const f = field(t, id);
+      assert.ok(f && f.locked && !f.required, id);
     }
     for (const w of ["abc", "-1", "0", "301"]) assert.ok(hasErr(t, filled(t, { matWeight: w }), "matWeight"), w);
     const v = filled(t, { enoxDose: "5" });
@@ -152,9 +157,9 @@ for (const t of T.TEMPLATES) {
       for (const l of ends) assert.ok(l.includes("0020") && l.endsWith("(" + next + ")"), l);
     }
     assert.deepEqual(check(t, filled(t, { startTime: "23:40", finishTime: "00:00", finishNextDay: "yes" })).errors, []);
-    assert.equal(check(t, filled(t, { startTime: "23:40", finishTime: "00:20" })).ok, false);
+    assert.equal(check(t, filled(t, { startTime: "23:40", finishTime: "00:20" })).ok, true); // v1.1 item 6: automatic
     assert.equal(check(t, filled(t, { startTime: "09:10", finishTime: "09:10" })).ok, false);
-    assert.equal(check(t, filled(t, { startTime: "09:10", finishTime: "09:55", finishNextDay: "yes" })).ok, false);
+    assert.equal(E.allFields(t).some(f => f.id === "finishNextDay"), false);
     const same = E.renderLines(t, filled(t)).filter(l => /^(End time|TIME FINISHED)/.test(l));
     for (const l of same) assert.doesNotMatch(l, /\(\d{2}\/\d{2}\/\d{4}\)/);
   });
@@ -174,7 +179,7 @@ for (const t of T.TEMPLATES) {
   });
 
   test(t.id + ": surgeon, assistant, supervisor, scrub nurse and anaesthetist are required", () => {
-    for (const id of ["surgeon", dept ? "assistant" : "assistants", "supervisor", "scrub", "anaesthetist"]) {
+    for (const id of ["surgeon", "assistants", "supervisor", "scrub", "anaesthetist"]) {
       assert.equal(field(t, id).required, true, id);
       for (const empty of ["", "   "]) {
         const v = filled(t); v[id] = empty;
@@ -218,22 +223,22 @@ for (const t of T.TEMPLATES) {
   });
 
   test(t.id + ": anaesthesia options (VA 30 Dec 14:36)", () => {
-    const id = dept ? "anaesthesiaDept" : "anaesthesia";
-    const def = dept ? "spinal anaesthesia" : "subarachnoid block";
+    const id = "anaesthesia";
+    const def = "Spinal Anaesthesia";
     assert.equal(E.blankValues(t)[id], def);
-    const opts = [def, "general anaesthesia", "epidural", "combined spinal-epidural"];
+    const opts = [def, "General Anaesthesia", "Epidural Anaesthesia", "Combined Spinal Epidural Anaesthesia"];
     assert.deepEqual(field(t, id).options, opts);
     for (const a of opts) {
       const v = filled(t); v[id] = a;
       assert.deepEqual(check(t, v).errors, [], a);
-      const expected = dept ? "Patient under " + a : "Patient placed in supine position under " + a + ".";
+      const expected = "Patient placed in supine position under " + a + ".";
       assert.ok(E.renderLines(t, v).includes(expected), expected);
     }
     const empty = filled(t); empty[id] = "";
     assert.ok(hasErr(t, empty, id));
   });
 
-  if (!dept) {
+  {
     test(t.id + ": first-layer choice is required and preselected (VA 30 Dec 14:36)", () => {
       assert.equal(E.blankValues(t).firstLayer, NL);
       assert.equal(field(t, "firstLayer").required, true);

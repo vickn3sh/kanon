@@ -27,7 +27,7 @@ for (const t of T.TEMPLATES.filter(t => t.id.startsWith("cotds"))) {
     base.opDate = "2026-12-30"; base.woundDate = "2026-12-31"; base.enoxDate = "2026-12-30";
     const today = new Date(2026, 11, 30);
     assert.equal(E.validate(t, base, today).ok, true);
-    for (const val of ["general anaesthesia", "epidural", "combined spinal-epidural", "subarachnoid block"]) {
+    for (const val of ["General Anaesthesia", "Epidural Anaesthesia", "Combined Spinal Epidural Anaesthesia", "Spinal Anaesthesia"]) {
       const vv = Object.assign({}, base, { anaesthesia: val });
       assert.equal(E.validate(t, vv, today).ok, true, val);
       assert.ok(E.renderLines(t, vv).includes("Patient placed in supine position under " + val + "."), val);

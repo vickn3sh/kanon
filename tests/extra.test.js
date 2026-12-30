@@ -19,17 +19,17 @@ function filled(t) {
 }
 
 test("abdomen history dropdown has exactly the two options VA gave", () => {
-  assert.deepEqual(T.LISTS.abdomen, ["Virgin abdomen", "Previous caesarean section"]);
+  assert.deepEqual(T.LISTS.abdomen, ["Virgin Abdomen", "Previous Laparotomy (any indication)"]);
   for (const t of T.TEMPLATES) {
     const f = E.allFields(t).find(x => x.id === "abdomen");
     assert.equal(f.type, "select");
     assert.equal(f.required, true);
-    assert.deepEqual(f.options, ["Virgin abdomen", "Previous caesarean section"]);
+    assert.deepEqual(f.options, ["Virgin Abdomen", "Previous Laparotomy (any indication)"]);
   }
 });
 
 for (const t of T.TEMPLATES) {
-  test(t.id + ": abdomen history required; previous CS needs a whole number >= 1", () => {
+  test(t.id + ": abdomen history required; previous caesarean count is a whole number >= 0 when Previous Laparotomy", () => {
     let v = filled(t); v.abdomen = "";
     let r = E.validate(t, v, TODAY);
     assert.ok(r.errors.some(e => e.field === "abdomen" && /missing/.test(e.msg)));
@@ -38,50 +38,51 @@ for (const t of T.TEMPLATES) {
     r = E.validate(t, v, TODAY);
     assert.ok(r.errors.some(e => e.field === "abdomen" && /controlled list/.test(e.msg)));
 
-    v = filled(t); v.abdomen = "Virgin abdomen"; v.prevCS = "";
+    v = filled(t); v.abdomen = "Virgin Abdomen"; v.prevCS = "";
     v.preop = "Elective LSCS (DEMO)"; v.postop = "Post LSCS (DEMO)";
     assert.equal(E.validate(t, v, TODAY).ok, true);
-    assert.match(E.noteText(t, v, false), /abdomen history\s*: Virgin abdomen/i);
+    assert.match(E.noteText(t, v, false), /abdomen history\s*: Virgin Abdomen/i);
+    assert.equal(E.isVisible(E.allFields(t).find(f => f.id === "prevCS"), v), false);
+    assert.equal(E.prevCSCount(v), 0);
 
-    for (const bad of ["", "0", "1.5", "-1", "two"]) {
-      v = filled(t); v.abdomen = "Previous caesarean section"; v.prevCS = bad;
+    for (const bad of ["", "1.5", "-1", "two"]) {
+      v = filled(t); v.abdomen = "Previous Laparotomy (any indication)"; v.prevCS = bad;
       r = E.validate(t, v, TODAY);
       assert.equal(r.ok, false, "prevCS=" + bad);
       assert.ok(r.errors.some(e => e.field === "prevCS"), "prevCS=" + bad);
     }
-    v = filled(t); v.abdomen = "Previous caesarean section"; v.prevCS = "2";
+    v = filled(t); v.abdomen = "Previous Laparotomy (any indication)"; v.prevCS = "0";
+    v.preop = "Elective LSCS (DEMO)"; v.postop = "Post LSCS (DEMO)";
+    assert.equal(E.validate(t, v, TODAY).ok, true, "0 allowed with Previous Laparotomy");
+    v = filled(t); v.abdomen = "Previous Laparotomy (any indication)"; v.prevCS = "2";
     assert.equal(E.validate(t, v, TODAY).ok, true);
-    assert.match(E.noteText(t, v, false), /abdomen history\s*: Previous caesarean section \(2\)/i);
+    assert.match(E.noteText(t, v, false), /abdomen history\s*: Previous Laparotomy \(any indication\), number of previous caesarean sections: 2/i);
   });
 
-  test(t.id + ": HPE tracing line present exactly when BTL is done", () => {
+  test(t.id + ": BTL tracing and call-back lines present exactly when Bilateral Tubal Ligation is done (VA 30 Dec 16:05)", () => {
+    const TRACE = "To trace histopathological examination report of right and left fallopian tube";
+    const CALL = "To call patient if result abnormal";
     const v = filled(t);
     if (t.btlAlways) {
-      const out = E.noteText(t, v, true);
-      assert.equal(out.split(HPE).length - 1, 1);
       v.btl = "";
-      assert.equal(E.noteText(t, v, true).split(HPE).length - 1, 1, "BTL template cannot drop the HPE line");
+      const lines = E.renderLines(t, v);
+      assert.equal(lines.filter(l => l.includes(TRACE)).length, 1, "BTL template cannot drop the tracing line");
     } else {
       v.btl = "";
-      assert.ok(!E.noteText(t, v, true).includes(HPE));
-      assert.ok(!E.noteText(t, v, true).includes(HPE_ADDED));
+      const off = E.renderLines(t, v);
+      assert.ok(!off.some(l => l.includes(TRACE) || l === CALL));
       v.btl = "yes";
-      const out = E.noteText(t, v, true);
-      assert.equal(out.split(HPE_ADDED).length - 1, 1);
-      assert.ok(!out.includes(HPE));
-      // line is in the plan, after the last plan item
-      const lines = E.renderLines(t, v);
-      const i = lines.findIndex(l => l.includes(HPE_ADDED));
-      assert.ok(i > lines.findIndex(l => /^(Plan:|POST OPERATIVE ORDERS)$/.test(l)));
-      assert.equal(i, lines.length - 1);
     }
+    const lines = E.renderLines(t, v);
+    const i = lines.findIndex(l => l.includes(TRACE));
+    assert.ok(i > lines.findIndex(l => l === "Plan:"));
+    assert.equal(lines[i + 1], CALL);
+    assert.equal(lines.filter(l => l === CALL).length, 1);
+    assert.ok(!lines.some(l => /\bHPE\b|salpingectomy/i.test(l)));
+    assert.equal(E.allFields(t).some(f => f.id === "salp" || f.id === "salpSide"), false);
+    assert.equal(E.allFields(t).find(f => f.id === "btl").label, "Bilateral Tubal Ligation done");
   });
 }
-
-test("HPE wording is verbatim from the department BTL template", () => {
-  const src = fs.readFileSync(path.join(__dirname, "..", "..", "templates_src", "Dept - 1 - LSCS with Bilateral Tubal Ligation.md"), "utf8");
-  assert.ok(src.includes("12\\. " + HPE));
-});
 
 test("abdomen history line is recorded directly after the post-operative diagnosis", () => {
   for (const t of T.TEMPLATES) {

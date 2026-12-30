@@ -107,11 +107,11 @@ test("Kanon-added note lines have no acronyms; verbatim template lines may", () 
   for (const t of T.TEMPLATES) {
     const variants = [
       {},
-      { abdomen: "Virgin abdomen", preop: "Primary", postop: "Post" },
+      { abdomen: "Virgin Abdomen", preop: "Primary", postop: "Post" },
       { skin: "Nylon" },
-      { skin: "Staples", finishNextDay: "yes", startTime: "23:40", finishTime: "00:20" },
+      { startTime: "23:40", finishTime: "00:20" },
       { btl: "yes" },
-      { salp: "yes", salpSide: "bilateral" },
+      { btl: "yes" },
       { matWeight: "200", vte_prevVTE: "yes" },
       { vte_pet: "yes" }
     ];
@@ -119,7 +119,7 @@ test("Kanon-added note lines have no acronyms; verbatim template lines may", () 
       for (const demo of [false, true]) {
         for (const line of E.noteText(t, filled(t, extra), demo).split("\n")) {
           if (!added.some(rx => rx.test(line))) continue;
-          if (/^TIME /.test(line) && !t.id.startsWith("dept")) continue; // COTDS audit block is template wording
+          if (/^TIME /.test(line)) continue; // COTDS audit block is template wording (v1.1: Department uses the COTDS text)
           seen++;
           if (verbatimCopies.some(rx => rx.test(line))) continue;
           acronyms(line, new Set()).forEach(a => bad.push(t.id + " :: " + line + " :: " + a));
@@ -132,7 +132,7 @@ test("Kanon-added note lines have no acronyms; verbatim template lines may", () 
 });
 
 test("Novosyn is absorbable and gives no removal line", () => {
-  for (const n of ["Novosyn - 1", "Novosyn 1", "Novosyn 3/0", "Novosyn Quick - 3/0 GS60"]) assert.equal(T.SUTURE_CLASS[n], "absorbable");
+  for (const n of ["Novosyn 1 (polyglactin 910)", "Novosyn 3/0 (polyglactin 910)", "Novosyn Quick 3/0 GS60 (polyglactin 910, fast absorbable)", "Monosyn 3/0 (glyconate)"]) assert.equal(T.SUTURE_CLASS[n], "absorbable");
   for (const t of T.TEMPLATES) {
     const out = E.renderLines(t, filled(t)).join("\n");
     assert.ok(!out.includes("Removal of skin sutures"), t.id);
@@ -141,14 +141,15 @@ test("Novosyn is absorbable and gives no removal line", () => {
 
 test("plan wording: repeat caesarean, vaginal birth, removal and enoxaparin lines", () => {
   for (const t of T.TEMPLATES) {
-    const p = E.renderLines(t, filled(t, { abdomen: "Previous caesarean section", prevCS: "2" })).join("\n");
+    const p = E.renderLines(t, filled(t, { abdomen: "Previous Laparotomy (any indication)", prevCS: "2" })).join("\n");
     assert.ok(p.includes("For elective repeat caesarean section in next pregnancy"), t.id);
-    const v = E.renderLines(t, filled(t, { abdomen: "Virgin abdomen", preop: "Primary", postop: "Post" })).join("\n");
-    if (t.id === "dept-lscs") assert.ok(v.includes("Allow vaginal birth after caesarean in next pregnancy"));
-    const s = E.renderLines(t, filled(t, { skin: "Nylon", salp: "yes", salpSide: "left" })).join("\n");
+    const v = E.renderLines(t, filled(t, { abdomen: "Virgin Abdomen", preop: "Primary", postop: "Post" })).join("\n");
+    assert.ok(v.includes("Allow Trial of Labour After Caesarean Section"));
+    const s = E.renderLines(t, filled(t, { skin: "Staples", btl: "yes" })).join("\n");
     assert.ok(s.includes("Removal of skin sutures on day 12–14 (11/01/2026 – 13/01/2026)"), t.id);
-    assert.ok(s.includes("To trace histopathology report of left salpingectomy specimen; to call patient if result abnormal"));
-    assert.ok(E.renderLines(t, filled(t)).some(l => /^\d+\. Enoxaparin 40 mg subcutaneously daily for 10 days$/.test(l)), t.id);
+    assert.ok(s.includes("To trace histopathological examination report of right and left fallopian tube"));
+    assert.ok(s.includes("To call patient if result abnormal"));
+    assert.ok(E.renderLines(t, filled(t)).some(l => /^\d+\. Enoxaparin 40 mg subcutaneously daily for 10 days\. Start enoxaparin on \d{2}\/\d{2}\/\d{4} at \d{2}:\d{2}$/.test(l)), t.id);
   }
 });
 

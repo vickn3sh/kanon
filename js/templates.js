@@ -12,20 +12,19 @@
       "IV Ampicillin/Sulbactam 3g STAT",
       "IV Clindamycin 600-900mg STAT"
     ],
-    engagement: ["Not engaged", "Engaged"],
-    engagementCotds: ["Not engaged", "Not engaged, delivered with forceps", "Engaged"],
-    liquor: ["Clear", "Meconium stained", "Blood stained"],
+    // VA 30 Dec 16:02 item 8: engagement is a text field defaulting to "Not engaged".
+    // VA 30 Dec 16:02 item 9: liquor. Stored value = printed text; UI shows LIQUOR_DISPLAY (full words, no acronyms).
+    liquor: ["Clear liquor", "Light meconium-stained liquor", "Moderate meconium-stained liquor", "Thick meconium-stained liquor"],
     urine: ["Clear", "Blood stained"],
     yesNo: ["Yes", "No"],
-    abdomen: ["Virgin abdomen", "Previous caesarean section"],
-    sex: ["boy", "girl"],
+    abdomen: ["Virgin Abdomen", "Previous Laparotomy (any indication)"], // VA 30 Dec 16:02 item 3
+    sex: ["Boy", "Girl"], // VA 30 Dec 16:02 item 12
     sexCotds: ["Male", "Female"],
-    anaesthesia: ["subarachnoid block", "general anaesthesia", "epidural", "combined spinal-epidural"],
-    // Dept template writes "spinal anaesthesia"; the default keeps that wording, the other three use VA's option text.
-    anaesthesiaDept: ["spinal anaesthesia", "general anaesthesia", "epidural", "combined spinal-epidural"], // VA 30 Dec 14:36: "GA all options must be there."
+    // VA 30 Dec 16:02 item 7: capitalised.
+    anaesthesia: ["Spinal Anaesthesia", "General Anaesthesia", "Epidural Anaesthesia", "Combined Spinal Epidural Anaesthesia"],
     delivery: ["Baby delivered", "Baby delivered (Forceps used)"],
     cordClamp: ["Cord clamping delayed by 1 minute", "Cord clamping delayed by 2 minutes", "Cord clamping delayed by 3 minutes", "Cord clamped immediately"],
-    firstLayer: ["First layer of uterine incision closed with Novosyn - 1 (not locked)", "First layer of uterine incision closed with Novosyn - 1 (locked)"], // VA 30 Dec 14:36: "First layer is either locked or not locked. Option has to be there."
+    firstLayer: ["First layer of uterine incision closed with Novosyn 1 (polyglactin 910) (not locked)", "First layer of uterine incision closed with Novosyn 1 (polyglactin 910) (locked)"], // VA 30 Dec 14:36: "First layer is either locked or not locked. Option has to be there."
     rectus: ["Novosyn 1"],
     subcut: ["Novosyn 1", "Not closed"],
     skin: ["Novosyn Quick - 3/0 GS60"],
@@ -64,29 +63,59 @@
     txt("name", "Name"),
     pick("idType", "Identity document type", L.idType, { def: "IC" }),
     txt("ic", "Identity card number", { hint: "12 digits, as on the wristband", inputmode: "numeric" }),
-    txt("rn", "Registration number")
+    txt("rn", "Registration number", { inputmode: "numeric", digitsOnly: true, hint: "Numbers only" })
   ];
   var cotdsPatient = [
     txt("name", "Patient's name"),
     pick("idType", "Identity document type", L.idType, { def: "IC" }),
     txt("ic", "Identity card number", { hint: "12 digits, as on the wristband", inputmode: "numeric" }),
-    txt("rn", "Registration number")
+    txt("rn", "Registration number", { inputmode: "numeric", digitsOnly: true, hint: "Numbers only" })
   ];
 
   function abdomenFields() {
     return [
       pick("abdomen", "Abdomen history", L.abdomen),
-      num("prevCS", "Number of previous caesarean sections", { showIf: { field: "abdomen", value: "Previous caesarean section" }, min: 1, integer: true })
+      // VA 30 Dec 16:02 item 3: separate required field; 0 allowed with Previous Laparotomy; hidden (0) with Virgin Abdomen.
+      num("prevCS", "Number of previous caesarean sections", { showIf: { field: "abdomen", value: "Previous Laparotomy (any indication)" }, min: 0, integer: true, inputmode: "numeric" })
     ];
   }
-  // Sutures: only names found in the department / COTDS templates or Manual v1.0 (VA 30 Dec 14:52).
+  // Sutures: B. Braun brand + generic material (VA 30 Dec 16:02 item 11; mapping by the Formula Keeper,
+  // /workspace/houseman/suture_map_bbraun.md). Monocryl is removed entirely (VA 30 Dec 16:08).
   var SUTURE_CLASS = {
-    "#0 Vicryl": "absorbable", "#1 Vicryl": "absorbable", "2-0 Vicryl": "absorbable",
-    "Monocryl": "absorbable", "3-0 Monocryl": "absorbable", "4-0 Monocryl": "absorbable",
-    "PDS II": "absorbable", "#1 Looped PDS II": "absorbable",
-    "Novosyn - 1": "absorbable", "Novosyn 1": "absorbable", "Novosyn 3/0": "absorbable", "Novosyn Quick - 3/0 GS60": "absorbable",
-    "Nylon": "non-absorbable", "Prolene": "non-absorbable", "Staples": "staples"
+    "Novosyn 1 (polyglactin 910)": "absorbable", "Novosyn 0 (polyglactin 910)": "absorbable", "Novosyn 2-0 (polyglactin 910)": "absorbable",
+    "Novosyn Quick 3/0 GS60 (polyglactin 910, fast absorbable)": "absorbable", "Novosyn 3/0 (polyglactin 910)": "absorbable", "Monosyn 3/0 (glyconate)": "absorbable",
+    "MonoPlus (polydioxanone)": "absorbable", "MonoPlus Loop 1 (polydioxanone)": "absorbable",
+    // Kept only so the suture-removal code path stays tested; no skin option is non-absorbable in v1.1 (VA 30 Dec 16:08).
+    "Dafilon (polyamide, nylon)": "non-absorbable", "Premilene (polypropylene)": "non-absorbable", "Staples": "staples",
+    "Dafilon Loop 1 (polyamide)": "non-absorbable" // rectus sheath only; removal line depends on the skin layer only
   };
+  // Single display map keyed by the v1.0.1 option label; unmapped labels fall back to the current text.
+  var SUTURE_DISPLAY = {
+    "Novosyn - 1": "Novosyn 1 (polyglactin 910)",
+    "Novosyn 1": "Novosyn 1 (polyglactin 910)",
+    "#0 Vicryl": "Novosyn 0 (polyglactin 910)",
+    "#1 Vicryl": "Novosyn 1 (polyglactin 910)",
+    "Monocryl": "Monocryl",
+    "PDS II": "MonoPlus (polydioxanone)",
+    "#1 Looped PDS II": "MonoPlus Loop 1 (polydioxanone)",
+    "2-0 Vicryl": "Novosyn 2-0 (polyglactin 910)",
+    "Not closed": "Not closed",
+    "Novosyn Quick - 3/0 GS60": "Novosyn Quick 3/0 GS60 (polyglactin 910, fast absorbable)",
+    "Novosyn 3/0": "Novosyn 3/0 (polyglactin 910)",
+    "3-0 Monocryl": "3-0 Monocryl",
+    "4-0 Monocryl": "4-0 Monocryl",
+    "Nylon": "Dafilon (polyamide, nylon)",
+    "Prolene": "Premilene (polypropylene)",
+    "Staples": "Staples"
+  };
+  function sutureDisplay(x) { return SUTURE_DISPLAY[x] || x; }
+  var UT = "Novosyn 1 (polyglactin 910)";
+  // VA 30 Dec 16:08: skin is either Monosyn / Novosyn / Novosyn Quick GS60 (default). All absorbable.
+  // Final labels confirmed by the Formula Keeper (suture_map_bbraun.md, Skin VA 16:08): "fast absorbable" is B. Braun wording.
+  // VA 30 Dec 16:09: rectus sheath loop option. Label confirmed by the Formula Keeper (suture_map_bbraun.md, Rectus sheath VA 16:09).
+  var RECTUS_LOOP = "Dafilon Loop 1 (polyamide)";
+  var SKIN_DEFAULT = "Novosyn Quick 3/0 GS60 (polyglactin 910, fast absorbable)";
+  var SKIN_OTHERS = ["Novosyn 3/0 (polyglactin 910)", "Monosyn 3/0 (glyconate)"];
   function suture(id, label, def, alternatives, extra) {
     var opts = (def ? [def] : []).concat(alternatives, extra || []);
     var o = { def: def || "" };
@@ -94,21 +123,24 @@
     return pick(id, label, opts, o);
   }
   function vteCalc() { return { id: "vteCalc", label: "Venous thromboembolism risk factors", type: "vte", required: false }; }
+  // VA 30 Dec 16:02 item 13: start time and date are calculated from the finish datetime and locked.
+  function enoxStartFields() { return [
+    time("enoxTime", "Enoxaparin at (automatic, from the finish time)", { required: false, locked: true }),
+    date("enoxDate", "Enoxaparin on (automatic, from the finish time)", { required: false, locked: true })
+  ]; }
   function enoxFields() { return [
     num("matWeight", "Maternal weight (kg)", { unit: "kg", step: "any", inputmode: "decimal", hint: "Required. The enoxaparin dose is calculated automatically." }),
-    num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
-    time("enoxTime", "Enoxaparin at"),
-    date("enoxDate", "Enoxaparin on")
-  ]; }
-  function nextDayTick() { return { id: "finishNextDay", label: "Finished after midnight (next day)", type: "checkbox", required: false }; }
-  function btlTick() { return { id: "btl", label: "Bilateral tubal ligation done", type: "checkbox", required: false }; }
-  function btlFixed() { return { id: "btl", label: "Bilateral tubal ligation done", type: "checkbox", required: false, fixed: true, def: "yes" }; }
+    num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true })
+  ].concat(enoxStartFields()); }
+  // VA 30 Dec 16:05 item 14: a single checkbox "Bilateral Tubal Ligation done".
+  function btlTick() { return { id: "btl", label: "Bilateral Tubal Ligation done", type: "checkbox", required: false }; }
+  function btlFixed() { return { id: "btl", label: "Bilateral Tubal Ligation done", type: "checkbox", required: false, fixed: true, def: "yes" }; }
 
   function deptFindings(btl) {
     return [
       txt("peritoneal", "Peritoneal cavity", { def: "Normal" }),
       txt("lowerSegment", "Lower segment", { def: "Well formed" }),
-      pick("engagement", "Engagement", L.engagement),
+      txt("engagement", "Engagement", { def: "Not engaged" }),
       txt("placentalSite", "Placental site", { def: "Upper segment" }),
       txt("placentalAbn", "Placental abnormality", { def: "NIL" }),
       txt("uterus", "Uterus", { def: "Normal" }),
@@ -131,25 +163,25 @@
     return [
       txt("peritoneal", "Peritoneal Cavity", { def: "No abnormalities seen." }),
       txt("lowerSegment", "Lower Segment", { def: "Well formed. Able to enter Uterovesical fold, and push bladder down." }),
-      pick("engagement", "Engagement", L.engagementCotds),
+      txt("engagement", "Engagement", { def: "Not engaged" }),
       txt("placentalSite", "Placental Site", { def: "Upper Segment." }),
       txt("placentalAbn", "Placental Abnormality", { def: "NIL." }),
       txt("uterus", "Uterus", { def: "Normal." }),
       txt("tubes", "Fallopian Tubes", { def: "Normal bilaterally." }),
       txt("ovaries", "Ovaries", { def: "Normal." }),
-      pick("liquor", "Liquor", ["Clear.", "Meconium stained.", "Blood stained."]),
+      pick("liquor", "Liquor", L.liquor),
       txt("otherAbn", "Abnormalities of other structures", { def: "No." }),
-      pick("postopUrine", "Post-operative urine", L.yesNo),
+      txt("postopUrine", "Post-operative urine", { def: "Clear" }), // VA 30 Dec 16:02 item 10
       pick("bloodUrine", "Blood stained urine", L.yesNo),
       num("ebl", "Total Estimated Blood Loss (ml)", { unit: "ml" })
     ];
   }
   function cotdsProcedure(pe) {
     return [
-      pick("anaesthesia", "Anaesthesia (written as \"under ...\")", L.anaesthesia, { def: "subarachnoid block" }),
+      pick("anaesthesia", "Anaesthesia (written as \"under ...\")", L.anaesthesia, { def: "Spinal Anaesthesia" }),
       pick("delivery", "Baby delivered", L.delivery),
       pick("cordClamp", "Cord clamping", L.cordClamp),
-      pick("firstLayer", "First layer of uterine closure", L.firstLayer, { def: "First layer of uterine incision closed with Novosyn - 1 (not locked)" })
+      pick("firstLayer", "First layer of uterine closure", L.firstLayer, { def: "First layer of uterine incision closed with Novosyn 1 (polyglactin 910) (not locked)" })
     ];
   }
   function cotdsTimes(pe) {
@@ -171,17 +203,17 @@
   }
   function cotdsClosure() {
     return [
-      suture("utSuture", "Uterus suture (first and second layers)", "Novosyn - 1", ["#0 Vicryl", "#1 Vicryl", "Monocryl"]),
-      suture("rectus", "Rectus sheath closed with", "Novosyn 1", ["#0 Vicryl", "#1 Vicryl", "PDS II", "#1 Looped PDS II"]),
-      suture("subcut", "Subcutaneous layer closed with", "Novosyn 1", ["2-0 Vicryl"], ["Not closed"]),
-      suture("skin", "Skin closed with", "Novosyn Quick - 3/0 GS60", ["3-0 Monocryl", "4-0 Monocryl", "Nylon", "Prolene", "Staples"])
+      suture("utSuture", "Uterus suture (first and second layers)", UT, ["Novosyn 0 (polyglactin 910)"]), // VA 30 Dec 16:08: uterus is Novosyn - 1; Monocryl removed
+      suture("rectus", "Rectus sheath closed with", UT, [RECTUS_LOOP]), // VA 30 Dec 16:09: Novosyn - 1 or Loop Dafilon - 1
+      suture("subcut", "Subcutaneous layer closed with", UT, ["Novosyn 2-0 (polyglactin 910)"], ["Not closed"]),
+      suture("skin", "Skin closed with", SKIN_DEFAULT, SKIN_OTHERS) // VA 30 Dec 16:08: Monosyn / Novosyn / Novosyn Quick GS60 (default)
     ];
   }
   function cotdsPlan(pe) {
     var a = [
       pick("transferTo", "1. Transfer out to", L.transferTo),
       time("reassessTime", "Re-assess patient at"),
-      choice("rest", "Rest / ambulation", pe ? L.restOnly : L.restOrAmbulate),
+      choice("rest", "Rest / ambulation", L.restOrAmbulate),
       time("restTill", "Rest in bed till", { showIf: { field: "rest", index: 0 } }),
       choice("fbc", "Post-operative full blood count", L.fbc),
       time("fbcTime", "Full blood count at", { showIf: { field: "fbc", index: 1 } }),
@@ -196,8 +228,7 @@
       a.splice(wi, 0,
         num("matWeight", "Maternal weight (kg)", { unit: "kg", step: "any", inputmode: "decimal", hint: "Required. The enoxaparin dose is calculated automatically." }),
         num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
-        time("enoxTime", "Enoxaparin at"),
-        date("enoxDate", "Enoxaparin on"));
+        enoxStartFields()[0], enoxStartFields()[1]);
     }
     return a;
   }
@@ -208,7 +239,7 @@
       txt("assistants", "SURGEON's ASSISTANTS"),
       txt("scrub", "SCRUB NURSE"),
       txt("circulating", "CIRCULATING NURSE", { required: false }),
-      txt("anaesthetist", "ANAESTHETIST"),
+      txt("anaesthetist", "Anaesthetic Medical Officer / Anaesthetist"),
       txt("anaesAssist", "ANAESTHETIST's ASSISTANTS", { required: false }),
       txt("anaesNurse", "ANAESTHETIC NURSE", { required: false })
     ];
@@ -220,7 +251,7 @@
       txt("procedure", "PROCEDURE", { def: pe ? "Lower Segment Caesarean Section" : "Lower Segment Caesarean Section" }),
       date("opDate", "DATE OF PROCEDURE"),
       time("startTime", "TIME STARTED"),
-      time("finishTime", "TIME FINISHED"), nextDayTick()
+      time("finishTime", "TIME FINISHED")
     ];
   }
 
@@ -229,7 +260,7 @@
   // Department "LSCS with Bilateral Tubal Ligation" template, post operative order 12 (verbatim).
   var HPE_LINE = "To trace HPE of right and left fallopian tube report";
   // Kanon-added BTL tracing line on templates whose source has none (VA 30 Dec 15:00: no acronyms).
-  var HPE_ADDED = "To trace histopathology report of right and left fallopian tube";
+  var HPE_ADDED = "To trace histopathological examination report of right and left fallopian tube"; // VA 30 Dec 16:05
 
   // ======================= Department: LSCS =======================
   var deptProc = [
@@ -320,7 +351,7 @@
         txt("postop", "Post operative diagnosis", { hint: btl ? "Template: Para 00 post lower segment caesarean section and bilateral tubal ligation" : "Template: Para 00 post lower segment caesarean section for 00" })
       ] },
       { title: "Team", fields: [txt("surgeon", "Surgeon"), txt("assistant", "Assistant"), txt("supervisor", "Supervisor"), txt("scrub", "Scrub nurse"), txt("anaesthetist", "Anaesthetic medical officer / anaesthetist")] },
-      { title: "Date and time", fields: [date("opDate", "Date"), time("startTime", "Start time"), time("finishTime", "End time"), nextDayTick()] },
+      { title: "Date and time", fields: [date("opDate", "Date"), time("startTime", "Start time"), time("finishTime", "End time")] },
       { title: "Perioperative antibiotics", fields: [pick("antibiotic", "Perioperative antibiotics", L.antibiotic, { def: "IV Cefazolin 2g STAT" }), time("abxTime", "TIME OF ANTIBIOTICS (perioperative antibiotic time)", { hint: "Entered once. Used in the audit block." })] },
       { title: "Audit times and baby", note: "Second timing block: audit block. TIME STARTED, TIME FINISHED and the antibiotic time are repeated here.", fields: [time("deliveryTime", "TIME BABY DELIVERED"), time("closedTime", "TIME SKIN CLOSED")] },
       { title: "Anaesthesia", fields: [pick("anaesthesiaDept", "Anaesthesia (written as \"Patient under ...\")", L.anaesthesiaDept, { def: "spinal anaesthesia" })] },
@@ -397,7 +428,7 @@
       "Initial haemostasis obtained with Green-Armytage Forceps.",
       "Endometrial cavity cleaned with swabs on Foerster sponge forceps.",
       "{firstLayer}",
-      "Second layer closed using continuous suturing with Novosyn - 1.",
+      "Second layer closed using continuous suturing with Novosyn 1 (polyglactin 910).",
       "Inspection of adnexa done.", "", "",
       "Haemostasis ensured prior to closing abdomen.",
       "Abdomen closed in layers.", "",
@@ -417,14 +448,14 @@
       "-Skin closed with {skin}.", "", "",
       "Plan:",
       "1. Transfer out to {transferTo}, when allowed discharge from OT by anaesthesiology.", "",
-      pe ? "2. Strict vital signs monitoring / PE charting:" : "2. Strict vital signs monitoring:",
+      "2. Strict vital signs monitoring:",
       "a. Every 15 minutes, then, if stable x 4;",
       "b. Every 30 minutes, then, if stable x 4;",
       "c. Every 60 minutes, then, if stable x 4;",
       "d. Every 4 hours.", ""
     ];
     var n = 3;
-    if (pe) { lines.push("3. MgSo4 toxicity charting", "4. MgSo4 for 24 hrs"); n = 5; }
+    // VA 30 Dec 16:06/16:07: the plain COTDS LSCS plan is used for every note, including pre-eclampsia (OPEN).
     lines = lines.concat([
       n + ". Please inform MO if:",
       "a. BP: >150/100 mmHg x2 (5 minutes apart); or BP <90/60mmHg x1",
@@ -463,8 +494,7 @@
       plan.splice(6, 0,
         num("matWeight", "Maternal weight (kg)", { unit: "kg", step: "any", inputmode: "decimal", hint: "Required. The enoxaparin dose is calculated automatically." }),
         num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
-        time("enoxTime", "Enoxaparin at", { }),
-        date("enoxDate", "Enoxaparin on", { }));
+        enoxStartFields()[0], enoxStartFields()[1]);
     }
     return [
       { title: "Patient", fields: cotdsPatient },
@@ -488,16 +518,33 @@
     { id: "cotds-lscs-pe", group: "COTDS", name: "LSCS (Pre-eclampsia)", displayName: "Lower segment caesarean section (pre-eclampsia)", source: "COTDS Templates / VA / 000000 - COTDS Template - LSCS (Pre-eclampsia)", sections: cotdsSections(true), lines: cotdsLines(true) }
   ];
 
-  // Salpingectomy: VA 30 Dec 14:55. Available on all four caesarean templates.
-  L.salpSide = ["right", "left", "bilateral"];
-  TEMPLATES.forEach(function (t) {
-    t.sections.push({ title: "Salpingectomy", fields: [
-      { id: "salp", label: "Salpingectomy done", type: "checkbox", required: false },
-      pick("salpSide", "Salpingectomy side", L.salpSide, { showIf: { field: "salp", value: "yes" } })
-    ] });
-  });
+  // VA 30 Dec 16:02 item 1 ("Department / COTDS, Just use my template for now"): the Department selection
+  // uses VA's COTDS LSCS template text and fields; only the selector label stays "Department". OPEN assumption.
+  // VA 30 Dec 16:06/16:07 item 15: the plain COTDS LSCS plan is used for every note.
+  function cloneSections(secs) {
+    return secs.map(function (s) {
+      var c = { title: s.title, fields: s.fields.map(function (f) { return Object.assign({}, f); }) };
+      if (s.note) c.note = s.note;
+      return c;
+    });
+  }
+  function cloneLines(lines) { return lines.map(function (l) { return typeof l === "object" ? Object.assign({}, l) : l; }); }
+  (function () {
+    var base = TEMPLATES.filter(function (t) { return t.id === "cotds-lscs"; })[0];
+    TEMPLATES.forEach(function (t) {
+      if (t.id.indexOf("dept") !== 0) return;
+      t.sections = cloneSections(base.sections);
+      t.lines = cloneLines(base.lines);
+      t.source = base.source + " (Department selection uses this COTDS template text in v1.1)";
+      if (t.btlAlways) {
+        t.sections.forEach(function (s) {
+          s.fields = s.fields.map(function (f) { return f.id === "btl" ? btlFixed() : f; });
+        });
+      }
+    });
+  })();
 
-  var API = { TEMPLATES: TEMPLATES, LISTS: L, DRUG_SOURCES: DRUG_SOURCES, SUTURE_CLASS: SUTURE_CLASS };
+  var API = { TEMPLATES: TEMPLATES, LISTS: L, DRUG_SOURCES: DRUG_SOURCES, SUTURE_CLASS: SUTURE_CLASS, SUTURE_DISPLAY: SUTURE_DISPLAY, sutureDisplay: sutureDisplay };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.OPNOTE_TEMPLATES = API;
 })(typeof self !== "undefined" ? self : this);

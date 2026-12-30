@@ -50,39 +50,57 @@ for (const t of T.TEMPLATES) {
   });
 
   test(t.id + ": anaesthesia-dependent labels", () => {
-    const id = dept ? "anaesthesiaDept" : "anaesthesia";
-    for (const a of field(t, id).options) {
-      const v = filled(t); v[id] = a;
+    for (const a of field(t, "anaesthesia").options) {
+      const v = filled(t); v.anaesthesia = a;
       const out = E.renderLines(t, v);
-      if (dept) assert.equal(out.includes("2. Spinal care 6H"), a !== "general anaesthesia", a);
+      assert.ok(out.includes("Patient placed in supine position under " + a + "."), a);
       if (t.id === "cotds-lscs-pe") {
-        const label = a === "subarachnoid block" ? "TIME OF SA Block  :" : "TIME OF ANAESTHESIA :";
+        const label = a === "Spinal Anaesthesia" ? "TIME OF SA Block  :" : "TIME OF ANAESTHESIA :";
         assert.ok(out.includes(label + " 0850hrs"), a);
-        assert.equal(E.fieldLabel(t, field(t, "anaesTime"), v), a === "subarachnoid block" ? "TIME OF SA Block" : "TIME OF ANAESTHESIA");
+        assert.equal(E.fieldLabel(t, field(t, "anaesTime"), v), a === "Spinal Anaesthesia" ? "TIME OF SA Block" : "TIME OF ANAESTHESIA");
       }
     }
   });
 
-  test(t.id + ": suture defaults and alternatives per layer", () => {
+  test(t.id + ": suture defaults and alternatives per layer (VA 30 Dec 16:02 item 11, 16:08, 16:09)", () => {
     const b = E.blankValues(t);
-    const sub = dept ? "deptSubcut" : "subcut";
-    assert.equal(b.utSuture, dept ? "" : "Novosyn - 1");
-    assert.equal(b.rectus, "Novosyn 1");
-    assert.equal(b[sub], dept ? "" : "Novosyn 1");
-    assert.equal(b.skin, dept ? "Novosyn 3/0" : "Novosyn Quick - 3/0 GS60");
-    assert.equal(T.SUTURE_CLASS["Novosyn - 1"], "absorbable"); // VA 30 Dec 15:00: Novosyn is absorbable
-    const v = filled(t, { utSuture: "#1 Vicryl", rectus: "PDS II", skin: "3-0 Monocryl" });
-    v[sub] = "2-0 Vicryl";
+    const U = "Novosyn 1 (polyglactin 910)";
+    assert.equal(b.utSuture, U);
+    assert.equal(b.rectus, U);
+    assert.equal(b.subcut, U);
+    assert.equal(b.skin, "Novosyn Quick 3/0 GS60 (polyglactin 910, fast absorbable)");
+    assert.deepEqual(field(t, "utSuture").options, [U, "Novosyn 0 (polyglactin 910)"]);
+    assert.deepEqual(field(t, "rectus").options, [U, "Dafilon Loop 1 (polyamide)"]);
+    assert.deepEqual(field(t, "subcut").options, [U, "Novosyn 2-0 (polyglactin 910)", "Not closed"]);
+    assert.deepEqual(field(t, "skin").options, ["Novosyn Quick 3/0 GS60 (polyglactin 910, fast absorbable)", "Novosyn 3/0 (polyglactin 910)", "Monosyn 3/0 (glyconate)"]);
+    const v = filled(t, { utSuture: "Novosyn 0 (polyglactin 910)", rectus: "Dafilon Loop 1 (polyamide)", subcut: "Novosyn 2-0 (polyglactin 910)", skin: "Monosyn 3/0 (glyconate)" });
     assert.deepEqual(valid(t, v).errors, []);
     const out = E.renderLines(t, v).join("\n");
-    assert.match(out, /Uterus closed in 2 layers with #1 Vicryl|First layer of uterine incision closed with #1 Vicryl/);
-    if (!dept) assert.match(out, /Second layer closed using continuous suturing with #1 Vicryl\./);
-    assert.ok(out.includes("Rectus sheath closed with PDS II"));
-    assert.ok(out.includes("Subcutaneous layer closed with 2-0 Vicryl"));
-    assert.ok(out.includes("Skin closed with 3-0 Monocryl"));
+    assert.match(out, /First layer of uterine incision closed with Novosyn 0 \(polyglactin 910\)/);
+    assert.match(out, /Second layer closed using continuous suturing with Novosyn 0 \(polyglactin 910\)\./);
+    assert.ok(out.includes("Rectus sheath closed with Dafilon Loop 1 (polyamide)"));
+    assert.ok(out.includes("Subcutaneous layer closed with Novosyn 2-0 (polyglactin 910)"));
+    assert.ok(out.includes("Skin closed with Monosyn 3/0 (glyconate)"));
+    assert.ok(!/Removal of skin sutures/.test(out), "rectus Loop Dafilon never triggers removal");
+    for (const old of ["#0 Vicryl", "#1 Vicryl", "Monocryl", "PDS II", "Nylon", "Prolene", "Staples"]) {
+      assert.ok(valid(t, filled(t, { rectus: old })).errors.some(e => e.field === "rectus"), old);
+    }
   });
 
-  test(t.id + ": STO dates for non-absorbable skin and staples", () => {
+  test(t.id + ": no skin option prints a suture-removal line (VA 30 Dec 16:08)", () => {
+    for (const skin of field(t, "skin").options) {
+      assert.equal(T.SUTURE_CLASS[skin], "absorbable", skin);
+      const out = E.renderLines(t, filled(t, { skin, rectus: "Dafilon Loop 1 (polyamide)" }));
+      assert.equal(out.some(l => /\bSTO on\b|Removal of skin sutures/.test(l)), false, skin);
+      assert.ok(out.some(l => /Wound inspection on .*\. No need to remove sutures$/.test(l)), skin);
+    }
+  });
+
+  test(t.id + ": STO code path kept (dead in v1.1): SUTURE_CLASS and removal line from the skin layer only", () => {
+    assert.equal(T.SUTURE_CLASS["Dafilon (polyamide, nylon)"], "non-absorbable");
+    assert.equal(T.SUTURE_CLASS["Premilene (polypropylene)"], "non-absorbable");
+    assert.equal(T.SUTURE_CLASS["Staples"], "staples");
+    assert.equal(T.SUTURE_CLASS["Dafilon Loop 1 (polyamide)"], "non-absorbable");
     const cases = [
       ["2027-01-31", "12/02/2027 – 14/02/2027"],
       ["2028-02-28", "11/03/2028 – 13/03/2028"],
@@ -90,36 +108,17 @@ for (const t of T.TEMPLATES) {
       ["2026-12-31", "12/01/2027 – 14/01/2027"],
       ["2026-12-30", "11/01/2027 – 13/01/2027"]
     ];
-    for (const skin of ["Nylon", "Prolene", "Staples"]) {
+    for (const skin of ["Dafilon (polyamide, nylon)", "Premilene (polypropylene)", "Staples"]) {
       for (const [op, range] of cases) {
         const v = filled(t, { opDate: op, skin, sutures: "0" });
-        const out = E.renderLines(t, v);
-        assert.deepEqual(out.filter(l => l.includes("Removal of skin sutures")), ["Removal of skin sutures on day 12–14 (" + range + ")"]);
-        assert.equal(out.some(l => /no need.*(?:STO|remove sutures)/i.test(l)), false);
-        v.finishNextDay = "yes"; v.startTime = "23:40"; v.finishTime = "00:20";
+        assert.equal(E.needsSTO(v), true);
         assert.deepEqual(E.renderLines(t, v).filter(l => l.includes("Removal of skin sutures")), ["Removal of skin sutures on day 12–14 (" + range + ")"]);
       }
     }
-    for (const skin of ["3-0 Monocryl", "4-0 Monocryl"]) {
-      const out = E.renderLines(t, filled(t, { skin, sutures: "1", stoDate: "2027-01-20" }));
-      assert.equal(out.some(l => /\bSTO on\b|Removal of skin sutures/.test(l)), false);
-    }
-  });
-
-  test(t.id + ": diagnosis and abdomen consistency guard", () => {
-    for (const phrase of ["previous LSCS", "previous CS", "previous caesarean section", "scarred uterus"]) {
-      const v = filled(t, { abdomen: "Virgin abdomen", preop: "For " + phrase, postop: "Post LSCS" });
-      if (phrase === "scarred uterus") v.preop = "For uterine scar";
-      const r = valid(t, v);
-      assert.ok(r.errors.some(e => e.field === "abdomen" && /Correct the diagnosis/.test(e.msg)), phrase);
-    }
-    for (const phrase of ["primary LSCS", "no scar"]) {
-      const v = filled(t, { abdomen: "Previous caesarean section", prevCS: "1", preop: phrase, postop: "Post LSCS" });
-      assert.ok(valid(t, v).errors.some(e => e.field === "abdomen" && /Correct the diagnosis/.test(e.msg)), phrase);
-      v.abdomen = "Virgin abdomen";
-      assert.deepEqual(valid(t, v).errors, [], phrase);
-    }
-    assert.deepEqual(valid(t, filled(t)).errors, []);
+    // VA 30 Dec 16:02 item 6: counted from the real finish date, the next day when finished after midnight.
+    const nx = filled(t, { opDate: "2026-12-30", skin: "Staples", startTime: "23:40", finishTime: "00:20" });
+    assert.deepEqual(E.renderLines(t, nx).filter(l => l.includes("Removal of skin sutures")), ["Removal of skin sutures on day 12–14 (12/01/2027 – 14/01/2027)"]);
+    assert.equal(E.needsSTO(filled(t, { rectus: "Dafilon Loop 1 (polyamide)" })), false);
   });
 
   test(t.id + ": wound inspection is generated from the finish time (VA 30 Dec 15:04)", () => {
@@ -153,38 +152,29 @@ for (const t of T.TEMPLATES) {
     }
   });
 
-  test(t.id + ": next pregnancy is locked to abdomen history", () => {
-    const prev = filled(t, { abdomen: "Previous caesarean section", prevCS: "3", nextPreg: "0" });
+  test(t.id + ": next pregnancy is locked to the number of previous caesarean sections", () => {
+    const prev = filled(t, { abdomen: "Previous Laparotomy (any indication)", prevCS: "3", nextPreg: "0" });
     const p = E.renderLines(t, prev).join("\n");
-    const expected = "For elective repeat caesarean section in next pregnancy";
-    assert.ok(p.includes(expected));
-    assert.doesNotMatch(p, /Trial of Labour|Allow VBAC/);
-    const vir = filled(t, { abdomen: "Virgin abdomen", preop: "Primary LSCS (DEMO)", postop: "Post LSCS (DEMO)", nextPreg: "1" });
-    const q = E.renderLines(t, vir).join("\n");
-    if (t.id.startsWith("cotds")) assert.ok(q.includes("Allow Trial of Labour After Caesarean Section"));
-    else {
-      assert.ok(!q.includes("Allow Trial of Labour After Caesarean Section"));
-      if (t.id === "dept-lscs") assert.ok(q.includes("12. Allow vaginal birth after caesarean in next pregnancy"));
+    assert.ok(p.includes("For elective repeat caesarean section in next pregnancy"));
+    assert.doesNotMatch(p, /Trial of Labour/);
+    for (const vir of [filled(t, { abdomen: "Virgin Abdomen", preop: "Primary LSCS (DEMO)", postop: "Post LSCS (DEMO)", nextPreg: "1" }),
+                       filled(t, { abdomen: "Previous Laparotomy (any indication)", prevCS: "0", preop: "Primary LSCS (DEMO)", postop: "Post LSCS (DEMO)" })]) {
+      const q = E.renderLines(t, vir).join("\n");
+      assert.ok(q.includes("Allow Trial of Labour After Caesarean Section"), t.id);
+      assert.doesNotMatch(q, /ERCS|Elective Repeat Caesarean|elective repeat caesarean/);
     }
-    assert.doesNotMatch(q, /ERCS|Elective Repeat Caesarean|elective repeat caesarean/);
     assert.equal(E.isVisible({ id: "nextPreg" }, prev), false);
   });
 
-  test(t.id + ": salpingectomy line and BTL overlap warning", () => {
-    for (const side of ["right", "left", "bilateral"]) {
-      const line = "To trace histopathology report of " + side + " salpingectomy specimen; to call patient if result abnormal";
-      const off = filled(t, { salp: "", salpSide: side });
-      assert.ok(!E.renderLines(t, off).join("\n").includes("salpingectomy specimen"));
-      const on = filled(t, { salp: "yes", salpSide: side, btl: "" });
-      if (!t.btlAlways) {
-        assert.equal(valid(t, on).warnings.some(w => w.field === "salpSide"), false);
-      }
-      assert.equal(E.renderLines(t, on).filter(l => l.endsWith(line)).length, 1);
-      on.btl = "yes";
-      const r = valid(t, on);
-      assert.deepEqual(r.errors, []);
-      assert.ok(r.warnings.some(w => w.field === "salpSide"));
-    }
-    assert.ok(valid(t, filled(t, { salp: "yes", salpSide: "" })).errors.some(e => e.field === "salpSide"));
+  test(t.id + ": salpingectomy removed; Bilateral Tubal Ligation adds tracing and call-back (VA 30 Dec 16:05)", () => {
+    assert.equal(field(t, "salp"), undefined);
+    assert.equal(field(t, "salpSide"), undefined);
+    const v = filled(t, { btl: t.btlAlways ? "" : "yes", salp: "yes", salpSide: "left" });
+    const lines = E.renderLines(t, v);
+    assert.ok(!lines.join("\n").includes("salpingectomy"));
+    const i = lines.findIndex(l => l.includes("To trace histopathological examination report of right and left fallopian tube"));
+    assert.ok(i > 0);
+    assert.equal(lines[i + 1], "To call patient if result abnormal");
   });
+
 }
