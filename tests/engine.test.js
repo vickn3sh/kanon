@@ -144,8 +144,8 @@ function labelOf(line) {
 }
 for (const t of T.TEMPLATES) {
   test(t.id + ": generated output follows the template's line order", () => {
-    // v1.1 (VA 30 Dec 16:02 item 1, 16:06/16:07 item 15): Department selections and the pre-eclampsia plan use the plain COTDS LSCS text.
-    const src = fs.readFileSync(path.join(SRC, SRC_FILE["cotds-lscs"]), "utf8").split("\n").slice(1)
+    // v1.1 (VA 30 Dec 16:02 item 1, 16:06/16:07 item 15): Department selections use the plain COTDS LSCS text; pre-eclampsia uses its own PE source (Lead ask-buyj6h).
+    const src = fs.readFileSync(path.join(SRC, SRC_FILE[t.id === "cotds-lscs-pe" ? "cotds-lscs-pe" : "cotds-lscs"]), "utf8").split("\n").slice(1)
       .map(skeleton).filter(Boolean);
     const out = E.renderLines(t, realFilled(t)).map(skeleton).filter(Boolean);
     let j = 0;
@@ -156,7 +156,8 @@ for (const t of T.TEMPLATES) {
       if (/^\d+\. To trace histopathological examination report of right and left fallopian tube$/.test(line)) continue; // recorded line requested by VA; not in source templates
       if (/^(Supervisor|Scrub nurse|Anaesthetic medical officer \/ anaesthetist):/.test(line)) continue;
       if (/^\d+\. (For DVT Prophylaxis post-operatively \[VTE Score|Start anti-coagulation with SC enoxaparin|Enoxaparin \d)/.test(line) && t.id === "cotds-lscs-pe") continue;
-      if (false) line = line.replace(/^(\d+)\./, (m, n) => (+n >= 15 ? (+n - 1) + "." : m));
+      const isPlan = j > 0 && src.indexOf("Plan:") < j;
+    if (t.id === "cotds-lscs-pe" && isPlan) line = line.replace(/^(\d+)\./, (m, n) => (+n >= 15 ? (+n - 1) + "." : m));
       const lab = labelOf(line);
       let k = j;
       while (k < src.length && labelOf(src[k]) !== lab && skeleton(src[k]) !== line) k++;

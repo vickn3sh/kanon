@@ -90,7 +90,6 @@
     var delayed = mins > 17 * 60;
     if (delayed) plus = new Date(plus.getFullYear(), plus.getMonth(), plus.getDate() + 1, 8, 0);
     return { date: ddmmyyyy(plus), time: hhmmOf(plus), iso: localISO(plus), delayed: delayed,
-      earlyMorning: !delayed && mins <= 8 * 60,
       text: "Start enoxaparin on " + ddmmyyyy(plus) + " at " + hhmmOf(plus) };
   }
 
@@ -344,6 +343,8 @@
       var rf = allFields(tpl).filter(function (x) { return x.id === "rest"; })[0];
       if (rf) v.rest = rf.options[+ra].replace(/\{(\w+)(?:\|(\w+))?\}/g, function (_, k) { return k === "restTill" ? fmtTime(values.restTill) : (values[k] || ""); });
     }
+    // Audit 67de4df L4 (Lead ask-ck4sar): only spinal anaesthesia prints "(after spinal)".
+    if (v.rest && values.anaesthesia !== "Spinal Anaesthesia") v.rest = v.rest.replace(/ \(after spinal\)$/, "");
     return v;
   }
 

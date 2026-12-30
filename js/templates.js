@@ -19,7 +19,6 @@
     yesNo: ["Yes", "No"],
     abdomen: ["Virgin Abdomen", "Previous Laparotomy (any indication)"], // VA 30 Dec 16:02 item 3
     sex: ["Boy", "Girl"], // VA 30 Dec 16:02 item 12
-    sexCotds: ["Male", "Female"],
     // VA 30 Dec 16:02 item 7: capitalised.
     anaesthesia: ["Spinal Anaesthesia", "General Anaesthesia", "Epidural Anaesthesia", "Combined Spinal Epidural Anaesthesia"],
     delivery: ["Baby delivered", "Baby delivered (Forceps used)"],
@@ -31,6 +30,7 @@
     skinDept: ["Novosyn 3/0"],
     transferTo: ["ward", "recovery bay", "ICU", "HDU"],
     restOrAmbulate: ["Complete rest in bed in supine position with head on pillow till {restTill} (after spinal)", "Encourage ambulation (after GA)"],
+    restPE: ["Complete rest in bed in supine position with head on pillow till {restTill}", "Encourage ambulation (after GA)"], // PE source bed-rest text; GA option reused from plain COTDS LSCS
     restOnly: ["Complete rest in bed in supine position with head on pillow till {restTill}"],
     fbc: ["Take post-op FBC only if indicated", "FBC 6 hours post-op at {fbcTime} or earlier if indicated"],
     sutureRemoval: ["No need to remove sutures", "STO on {stoDate}"],
@@ -95,15 +95,12 @@
     "Novosyn 1": "Novosyn 1 (polyglactin 910)",
     "#0 Vicryl": "Novosyn 0 (polyglactin 910)",
     "#1 Vicryl": "Novosyn 1 (polyglactin 910)",
-    "Monocryl": "Monocryl",
     "PDS II": "MonoPlus (polydioxanone)",
     "#1 Looped PDS II": "MonoPlus Loop 1 (polydioxanone)",
     "2-0 Vicryl": "Novosyn 2-0 (polyglactin 910)",
     "Not closed": "Not closed",
     "Novosyn Quick - 3/0 GS60": "Novosyn Quick 3/0 GS60 (polyglactin 910, fast absorbable)",
     "Novosyn 3/0": "Novosyn 3/0 (polyglactin 910)",
-    "3-0 Monocryl": "3-0 Monocryl",
-    "4-0 Monocryl": "4-0 Monocryl",
     "Nylon": "Dafilon (polyamide, nylon)",
     "Prolene": "Premilene (polypropylene)",
     "Staples": "Staples"
@@ -213,7 +210,7 @@
     var a = [
       pick("transferTo", "1. Transfer out to", L.transferTo),
       time("reassessTime", "Re-assess patient at"),
-      choice("rest", "Rest / ambulation", L.restOrAmbulate),
+      choice("rest", "Rest / ambulation", pe ? L.restPE : L.restOrAmbulate),
       time("restTill", "Rest in bed till", { showIf: { field: "rest", index: 0 } }),
       choice("fbc", "Post-operative full blood count", L.fbc),
       time("fbcTime", "Full blood count at", { showIf: { field: "fbc", index: 1 } }),
@@ -357,10 +354,10 @@
       { title: "Anaesthesia", fields: [pick("anaesthesiaDept", "Anaesthesia (written as \"Patient under ...\")", L.anaesthesiaDept, { def: "spinal anaesthesia" })] },
       { title: "Operative findings", fields: deptFindings(btl) },
       { title: "Closure sutures", fields: [
-        suture("utSuture", "Uterus suture", "", ["#0 Vicryl", "#1 Vicryl", "Monocryl"]),
+        suture("utSuture", "Uterus suture", "", ["#0 Vicryl", "#1 Vicryl"]),
         suture("rectus", "Rectus sheath closed with", "Novosyn 1", ["#0 Vicryl", "#1 Vicryl", "PDS II", "#1 Looped PDS II"]),
         suture("deptSubcut", "Subcutaneous layer closed with", "", ["Novosyn 1", "2-0 Vicryl", "Not closed"]),
-        suture("skin", "Skin closed with", "Novosyn 3/0", ["3-0 Monocryl", "4-0 Monocryl", "Nylon", "Prolene", "Staples"])
+        suture("skin", "Skin closed with", "Novosyn 3/0", ["Nylon", "Prolene", "Staples"])
       ] },
       { title: "Baby", fields: deptBaby }
     ];
@@ -448,14 +445,16 @@
       "-Skin closed with {skin}.", "", "",
       "Plan:",
       "1. Transfer out to {transferTo}, when allowed discharge from OT by anaesthesiology.", "",
-      "2. Strict vital signs monitoring:",
+      pe ? "2. Strict vital signs monitoring / PE charting:" : "2. Strict vital signs monitoring:",
       "a. Every 15 minutes, then, if stable x 4;",
       "b. Every 30 minutes, then, if stable x 4;",
       "c. Every 60 minutes, then, if stable x 4;",
       "d. Every 4 hours.", ""
     ];
     var n = 3;
-    // VA 30 Dec 16:06/16:07: the plain COTDS LSCS plan is used for every note, including pre-eclampsia (OPEN).
+    // Lead ask-buyj6h: PE plan kept for PE template — Lead safer default, VA skipped Q2; flagged to VA.
+    // All other templates use the plain COTDS LSCS plan (VA 30 Dec 16:06/16:07).
+    if (pe) { lines.push("3. MgSo4 toxicity charting", "4. MgSo4 for 24 hrs"); n = 5; }
     lines = lines.concat([
       n + ". Please inform MO if:",
       "a. BP: >150/100 mmHg x2 (5 minutes apart); or BP <90/60mmHg x1",

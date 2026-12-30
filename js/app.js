@@ -261,6 +261,17 @@
 
   function refreshVisibility() {
     syncEnoxStart();
+    var restField = E.allFields(tpl).filter(function (f) { return f.id === "rest"; })[0];
+    var restBox = $("fld_rest");
+    if (restField && restBox) {
+      Array.prototype.forEach.call(restBox.querySelectorAll('input[name="rest"]'), function (inp) {
+        var opt = restField.options[+inp.value];
+        if (opt === undefined || !inp.nextSibling) return;
+        var text = displayOption(opt).replace(/\{(\w+)(?:\|\w+)?\}/g, "…");
+        if (values.anaesthesia !== "Spinal Anaesthesia") text = text.replace(/ \(after spinal\)$/, "");
+        inp.nextSibling.textContent = text;
+      });
+    }
     var nextBox = $("nextPregLocked");
     if (nextBox) {
       var pregnancy = E.nextPregnancy(tpl, values);

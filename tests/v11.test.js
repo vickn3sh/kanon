@@ -154,15 +154,21 @@ for (const t of T.TEMPLATES) {
     assert.equal(E.enoxStart(filled(t, { opDate: "2026-12-31", startTime: "09:00", finishTime: "11:30" })).date, "01/01/2027");
   });
 
-  test(t.id + ": item 15 plain COTDS LSCS plan for every note", () => {
+  test(t.id + ": item 15 default plan (" + (t.id === "cotds-lscs-pe" ? "own pre-eclampsia plan" : "plain COTDS LSCS plan") + ")", () => {
     const out = E.renderLines(t, filled(t));
     const i = out.indexOf("Plan:");
     assert.ok(i > 0);
     const plan = out.slice(i);
-    for (const l of ["2. Strict vital signs monitoring:", "8. Complete rest in bed in supine position with head on pillow till 1500 (after spinal)", "12. Enoxaparin 40 mg subcutaneously daily for 10 days. Start enoxaparin on 30/12/2026 at 15:55"]) assert.ok(plan.includes(l), t.id + " " + l);
-    assert.ok(!plan.some(l => /MgSo4|PE charting|POST OPERATIVE ORDERS/.test(l)));
+    const pe = t.id === "cotds-lscs-pe";
+    const want = pe
+      ? ["2. Strict vital signs monitoring / PE charting:", "3. MgSo4 toxicity charting", "4. MgSo4 for 24 hrs", "10. Complete rest in bed in supine position with head on pillow till 1500", "14. Enoxaparin 40 mg subcutaneously daily for 10 days. Start enoxaparin on 30/12/2026 at 15:55"]
+      : ["2. Strict vital signs monitoring:", "8. Complete rest in bed in supine position with head on pillow till 1500 (after spinal)", "12. Enoxaparin 40 mg subcutaneously daily for 10 days. Start enoxaparin on 30/12/2026 at 15:55"];
+    for (const l of want) assert.ok(plan.includes(l), t.id + " " + l);
+    assert.ok(!plan.some(l => /POST OPERATIVE ORDERS/.test(l)));
+    if (!pe) assert.ok(!plan.some(l => /MgSo4|PE charting/.test(l)));
     const ga = E.renderLines(t, filled(t, { anaesthesia: "General Anaesthesia" }));
-    assert.ok(ga.includes("8. Encourage ambulation (after general anaesthesia)") || ga.includes("8. Encourage ambulation (after GA)"), ga.filter(l => /^8\./.test(l)).join());
+    const restNo = pe ? "10" : "8";
+    assert.ok(ga.includes(restNo + ". Encourage ambulation (after GA)"), ga.filter(l => l.startsWith(restNo + ".")).join());
   });
 }
 
@@ -204,3 +210,29 @@ test("item 11 / VA 16:12: skin options exactly three, default Novosyn Quick 3/0 
   }
   assert.ok(!JSON.stringify(T.TEMPLATES).includes('"Monosyn (glyconate)"'), "old unsized Monosyn label gone");
 });
+
+// Audit 67de4df L1, L3, L4, L5, L6 (Lead ask-ck4sar).
+test("audit L1/L3/L5/L6: removed unused Monocryl text, earlyMorning and sexCotds; Novosyn 0 remains", () => {
+  const src = ["js/templates.js", "js/engine.js", "js/app.js"].map(f => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
+  assert.ok(!/["'](?:[0-9]+-[0-9]+ )?Monocryl["']/.test(src), "no Monocryl option or display-map strings");
+  assert.equal(Object.prototype.hasOwnProperty.call(T.LISTS, "sexCotds"), false);
+  const t0 = T.TEMPLATES[0];
+  assert.equal(Object.prototype.hasOwnProperty.call(E.enoxStart(filled(t0)), "earlyMorning"), false);
+  for (const t of T.TEMPLATES) assert.deepEqual(field(t, "utSuture").options, ["Novosyn 1 (polyglactin 910)", "Novosyn 0 (polyglactin 910)"], t.id);
+});
+
+for (const t of T.TEMPLATES) {
+  test(t.id + ": audit L4 only spinal anaesthesia prints (after spinal)", () => {
+    const n = t.id === "cotds-lscs-pe" ? "10" : "8";
+    const base = "Complete rest in bed in supine position with head on pillow till 1500";
+    const rest = extra => E.renderLines(t, filled(t, extra)).filter(l => l.startsWith(n + ". "));
+    assert.deepEqual(rest({ anaesthesia: "Spinal Anaesthesia", rest: "0" }), [n + ". " + base + (t.id === "cotds-lscs-pe" ? "" : " (after spinal)")]);
+    for (const anaesthesia of ["Epidural Anaesthesia", "Combined Spinal Epidural Anaesthesia"]) {
+      const out = E.renderLines(t, filled(t, { anaesthesia, rest: "0" }));
+      assert.deepEqual(out.filter(l => l.startsWith(n + ". ")), [n + ". " + base], anaesthesia);
+      assert.ok(!out.some(l => l.includes("(after spinal)") && l.includes(base)), anaesthesia);
+      assert.deepEqual(rest({ anaesthesia, rest: "1" }), [n + ". Encourage ambulation (after GA)"], anaesthesia);
+    }
+    assert.deepEqual(rest({ anaesthesia: "General Anaesthesia" }), [n + ". Encourage ambulation (after GA)"]);
+  });
+}
