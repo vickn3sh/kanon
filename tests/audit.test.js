@@ -22,24 +22,25 @@ for (const t of T.TEMPLATES.filter(t => t.id.startsWith("cotds"))) {
     assert.ok(out.includes("TIME OF ANTIBIOTICS : 0837hrs"));
   });
 
-  test(t.id + ": unsourced anaesthesia, vacuum and locked-closure choices are rejected", () => {
+    test(t.id + ": VA 30 Dec 14:36 anaesthesia and first-layer options are accepted", () => {
     const base = E.sampleValues(t);
     base.opDate = "2026-12-30"; base.woundDate = "2026-12-31"; base.enoxDate = "2026-12-30";
     const today = new Date(2026, 11, 30);
     assert.equal(E.validate(t, base, today).ok, true);
-    const bad = [
-      ["anaesthesia", "general anaesthesia"],
-      ["anaesthesia", "epidural"],
-      ["anaesthesia", "combined spinal-epidural"],
-      ["delivery", "Baby delivered (Vacuum used)"],
-      ["firstLayer", "First layer of uterine incision closed with Novosyn - 1 (locked)"]
-    ];
-    for (const [k, val] of bad) {
-      const r = E.validate(t, Object.assign({}, base, { [k]: val }), today);
-      assert.ok(r.errors.some(e => e.field === k), k + "=" + val);
+    for (const val of ["general anaesthesia", "epidural", "combined spinal-epidural", "subarachnoid block"]) {
+      const vv = Object.assign({}, base, { anaesthesia: val });
+      assert.equal(E.validate(t, vv, today).ok, true, val);
+      assert.ok(E.renderLines(t, vv).includes("Patient placed in supine position under " + val + "."), val);
     }
-    assert.deepEqual(T.LISTS.anaesthesia, ["subarachnoid block"]);
-    assert.deepEqual(T.LISTS.firstLayer, ["First layer of uterine incision closed with Novosyn - 1 (not locked)"]);
+    for (const val of T.LISTS.firstLayer) {
+      const vv = Object.assign({}, base, { firstLayer: val });
+      assert.equal(E.validate(t, vv, today).ok, true, val);
+      assert.ok(E.renderLines(t, vv).includes(val), val);
+    }
+    const missing = Object.assign({}, base, { firstLayer: "" });
+    assert.ok(E.validate(t, missing, today).errors.some(e => e.field === "firstLayer"));
+    const vac = E.validate(t, Object.assign({}, base, { delivery: "Baby delivered (Vacuum used)" }), today);
+    assert.ok(vac.errors.some(e => e.field === "delivery"));
   });
 
   test(t.id + ": COTDS lines keep the template's final full stops", () => {

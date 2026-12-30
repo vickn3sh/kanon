@@ -119,3 +119,16 @@ pre.note { background: var(--surface); border: 1px solid var(--line); border-rad
 [hidden] { display: none !important; }
 
 .output, .problems, .group, .field { scroll-margin-top: 112px; }
+
+.vte-group { border: 0; margin: 0 0 16px; padding: 0; }
+.vte-group legend { font-weight: 700; padding: 0 0 8px; }
+.vte-item { align-items: center; margin-bottom: 8px; }
+.vte-label { flex: 1; }
+.vte-pts { font-weight: 700; min-width: 24px; text-align: right; color: var(--accent); }
+.vte-item:has(input:disabled) { background: #eaf5f3; border-color: var(--accent); }
+.vte-result { border-top: 1px solid var(--line); padding-top: 12px; }
+.vte-total { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 18px; }
+.vte-total strong { font-size: 32px; color: var(--accent); }
+.vte-rec-label { margin: 0; color: var(--muted); font-size: 14px; }
+.vte-rec { margin: 0 0 8px; font-weight: 700; }
+.vte-counsel { margin: 0; }

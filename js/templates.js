@@ -20,10 +20,12 @@
     abdomen: ["Virgin abdomen", "Previous caesarean section"],
     sex: ["boy", "girl"],
     sexCotds: ["Male", "Female"],
-    anaesthesia: ["subarachnoid block"],
+    anaesthesia: ["subarachnoid block", "general anaesthesia", "epidural", "combined spinal-epidural"],
+    // Dept template writes "spinal anaesthesia"; the default keeps that wording, the other three use VA's option text.
+    anaesthesiaDept: ["spinal anaesthesia", "general anaesthesia", "epidural", "combined spinal-epidural"], // VA 30 Dec 14:36: "GA all options must be there."
     delivery: ["Baby delivered", "Baby delivered (Forceps used)"],
     cordClamp: ["Cord clamping delayed by 1 minute", "Cord clamping delayed by 2 minutes", "Cord clamping delayed by 3 minutes", "Cord clamped immediately"],
-    firstLayer: ["First layer of uterine incision closed with Novosyn - 1 (not locked)"],
+    firstLayer: ["First layer of uterine incision closed with Novosyn - 1 (not locked)", "First layer of uterine incision closed with Novosyn - 1 (locked)"], // VA 30 Dec 14:36: "First layer is either locked or not locked. Option has to be there."
     rectus: ["Novosyn 1"],
     subcut: ["Novosyn 1", "Not closed"],
     skin: ["Novosyn Quick - 3/0 GS60"],
@@ -34,7 +36,8 @@
     fbc: ["Take post-op FBC only if indicated", "FBC 6 hours post-op at {fbcTime} or earlier if indicated"],
     sutureRemoval: ["No need to remove sutures", "STO on {stoDate}"],
     nextPreg: ["Allow Trial of Labour After Caesarean Section", "For Elective Repeat Caesarean Section in next pregnancy"],
-    nextPregDept: ["For ERCS", "Allow VBAC next pregnancy"]
+    nextPregDept: ["For ERCS", "Allow VBAC next pregnancy"],
+    idType: ["IC", "Passport", "Other ID"]
   };
 
   var DRUG_SOURCES = {
@@ -59,11 +62,13 @@
   // Shared patient + team blocks -------------------------------------------------
   var deptPatient = [
     txt("name", "Name"),
+    pick("idType", "ID type", L.idType, { def: "IC" }),
     txt("ic", "IC", { hint: "12 digits, as on the wristband", inputmode: "numeric" }),
     txt("rn", "RN")
   ];
   var cotdsPatient = [
     txt("name", "PATIENT's NAME"),
+    pick("idType", "ID type", L.idType, { def: "IC" }),
     txt("ic", "PATIENT's I/C NUMBER", { hint: "12 digits, as on the wristband", inputmode: "numeric" }),
     txt("rn", "REGISTRATION NUMBER")
   ];
@@ -74,6 +79,14 @@
       num("prevCS", "Number of previous caesarean sections", { showIf: { field: "abdomen", value: "Previous caesarean section" }, min: 1, integer: true })
     ];
   }
+  function vteCalc() { return { id: "vteCalc", label: "VTE risk factors", type: "vte", required: false }; }
+  function enoxFields() { return [
+    num("enoxDose", "Enoxaparin dose (mg)", { unit: "mg" }),
+    num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
+    time("enoxTime", "Enoxaparin at"),
+    date("enoxDate", "Enoxaparin on")
+  ]; }
+  function nextDayTick() { return { id: "finishNextDay", label: "Finished after midnight (next day)", type: "checkbox", required: false }; }
   function btlTick() { return { id: "btl", label: "Bilateral tubal ligation (BTL) done", type: "checkbox", required: false }; }
   function btlFixed() { return { id: "btl", label: "Bilateral tubal ligation (BTL) done", type: "checkbox", required: false, fixed: true, def: "yes" }; }
 
@@ -89,7 +102,7 @@
       txt("ovaries", "Ovaries", { def: "Bilaterally normal" }),
       pick("liquor", "Liquor", L.liquor),
       txt("otherAbn", "Abnormalities of other structures", { def: "NIL" }),
-      num("ebl", "Total blood loss (cc)", { unit: "cc" }),
+      num("ebl", "Total blood loss (ml)", { unit: "ml" }),
       pick("urine", "Post op urine", L.urine)
     ];
   }
@@ -119,10 +132,10 @@
   }
   function cotdsProcedure(pe) {
     return [
-      pick("anaesthesia", "Anaesthesia (written as \"under ...\")", L.anaesthesia),
+      pick("anaesthesia", "Anaesthesia (written as \"under ...\")", L.anaesthesia, { def: "subarachnoid block" }),
       pick("delivery", "Baby delivered", L.delivery),
       pick("cordClamp", "Cord clamping", L.cordClamp),
-      pick("firstLayer", "First layer of uterine closure", L.firstLayer)
+      pick("firstLayer", "First layer of uterine closure", L.firstLayer, { def: "First layer of uterine incision closed with Novosyn - 1 (not locked)" })
     ];
   }
   function cotdsTimes(pe) {
@@ -157,7 +170,7 @@
       time("restTill", "Rest in bed till", { showIf: { field: "rest", index: 0 } }),
       choice("fbc", "Post-op FBC", L.fbc),
       time("fbcTime", "FBC at", { showIf: { field: "fbc", index: 1 } }),
-      num("vte", "VTE Score", { max: 20 }),
+
       choice("sutures", "Sutures", L.sutureRemoval),
       date("woundDate", "Wound inspection on"),
       time("woundTime", "Wound inspection at"),
@@ -165,14 +178,22 @@
       choice("nextPreg", "Next pregnancy", L.nextPreg),
       btlTick()
     ];
+    if (pe) {
+      var wi = a.findIndex(function (f) { return f.id === "woundDate"; });
+      a.splice(wi, 0,
+        num("enoxDose", "Enoxaparin dose (mg)", { unit: "mg" }),
+        num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
+        time("enoxTime", "Enoxaparin at"),
+        date("enoxDate", "Enoxaparin on"));
+    }
     return a;
   }
   function cotdsTeam() {
     return [
-      txt("supervisor", "SUPERVISOR", { required: false }),
+      txt("supervisor", "SUPERVISOR"),
       txt("surgeon", "SURGEON"),
       txt("assistants", "SURGEON's ASSISTANTS"),
-      txt("scrub", "SCRUB NURSE", { required: false }),
+      txt("scrub", "SCRUB NURSE"),
       txt("circulating", "CIRCULATING NURSE", { required: false }),
       txt("anaesthetist", "ANAESTHETIST"),
       txt("anaesAssist", "ANAESTHETIST's ASSISTANTS", { required: false }),
@@ -186,7 +207,7 @@
       txt("procedure", "PROCEDURE", { def: pe ? "Lower Segment Caesarean Section" : "Lower Segment Caesarean Section" }),
       date("opDate", "DATE OF PROCEDURE"),
       time("startTime", "TIME STARTED"),
-      time("finishTime", "TIME FINISHED")
+      time("finishTime", "TIME FINISHED"), nextDayTick()
     ];
   }
 
@@ -197,7 +218,7 @@
 
   // ======================= Department: LSCS =======================
   var deptProc = [
-    "Patient under spinal anaesthesia",
+    "Patient under {anaesthesiaDept}",
     "Abdomen cleaned and draped",
     "Pfannenstiel incision made",
     "Abdomen opened in layers",
@@ -216,10 +237,13 @@
       "Abdomen history: {abdomenOut}",
       btl ? "Operation: Lower Segment Caesarean Section + BTL" : "Operation: Lower Segment Caesarean Section", "",
       "Surgeon: {surgeon}",
-      "Assistant: {assistant}", "",
+      "Assistant: {assistant}",
+      "Supervisor: {supervisor}",
+      "Scrub nurse: {scrub}",
+      "Anaesthetic MO / anaesthetist: {anaesthetist}", "",
       "Date: {opDate|date}",
       "Start time: {startTime|hhmm}H",
-      "End time: {finishTime|hhmm}H", "",
+      "End time: {finishTime|hhmm}H{finishDateOut}", "",
       "i) Perioperative antibiotics: {antibiotic}", "",
       "ii) Operative findings:", "",
       "Peritoneal cavity: {peritoneal}",
@@ -232,7 +256,7 @@
       "Ovaries: {ovaries}",
       "Liquor: {liquor}",
       "Abnormalities of other structures: {otherAbn}", "",
-      "Total blood loss: {ebl} cc",
+      "Total blood loss: {ebl} ml",
       "Post op urine: {urine}", "",
       "OPERATIVE PROCEDURES",
       "------------------------------"
@@ -243,6 +267,11 @@
       "Abdomen closed in layers",
       "Rectus sheath closed with Novosyn 1",
       "Skin closed with Novosyn 3/0", "",
+      "TIME STARTED : {startTime|hhmm}hrs",
+      "TIME FINISHED : {finishTime|hhmm}hrs{finishDateOut}",
+      "TIME OF ANTIBIOTICS : {abxTime|hhmm}hrs",
+      "TIME BABY DELIVERED : {deliveryTime|hhmm}hrs",
+      "TIME SKIN CLOSED : {closedTime|hhmm}hrs", "",
       "Delivered a baby {sex}",
       "BW {bw} g",
       "APGAR score {apgar1} in 1 min, {apgar5} in 5 min", "",
@@ -261,7 +290,10 @@
       "11. WI 24H, no need STO"
     ]);
     if (btl) lines.push({ text: "12. " + HPE_LINE, hpe: true });
-    else { lines.push("12. {nextPreg} next pregnancy"); lines.push({ text: "13. " + HPE_LINE, hpe: true, onlyIfBtl: true }); }
+    else lines.push("12. {nextPreg} next pregnancy");
+    lines.push("13. For DVT Prophylaxis post-operatively [VTE Score: {vteScore}].");
+    lines.push("14. Start anti-coagulation with SC enoxaparin {enoxDose}mg OD for {enoxDays} days at {enoxTime|hhmm}hrs on {enoxDate|date}.");
+    if (!btl) lines.push({ text: "15. " + HPE_LINE, hpe: true, onlyIfBtl: true });
     return lines;
   }
   function deptSections(btl) {
@@ -272,14 +304,18 @@
         txt("preop", "Preoperative diagnosis", { hint: btl ? "Template: G 00 P 00 @ 00 weeks, for bilateral tubal ligation" : "Template: G 00 P 00 @ 00 weeks" }),
         txt("postop", "Post operative diagnosis", { hint: btl ? "Template: Para 00 post LSCS and bilateral tubal ligation" : "Template: Para 00 post LSCS for 00" })
       ] },
-      { title: "Team", fields: [txt("surgeon", "Surgeon"), txt("assistant", "Assistant")] },
-      { title: "Date and time", fields: [date("opDate", "Date"), time("startTime", "Start time"), time("finishTime", "End time")] },
-      { title: "Perioperative antibiotics", fields: [pick("antibiotic", "Perioperative antibiotics", L.antibiotic)] },
+      { title: "Team", fields: [txt("surgeon", "Surgeon"), txt("assistant", "Assistant"), txt("supervisor", "Supervisor"), txt("scrub", "Scrub nurse"), txt("anaesthetist", "Anaesthetic MO / anaesthetist")] },
+      { title: "Date and time", fields: [date("opDate", "Date"), time("startTime", "Start time"), time("finishTime", "End time"), nextDayTick()] },
+      { title: "Perioperative antibiotics", fields: [pick("antibiotic", "Perioperative antibiotics", L.antibiotic, { def: "IV Cefazolin 2g STAT" }), time("abxTime", "TIME OF ANTIBIOTICS (perioperative antibiotic time)", { hint: "Entered once. Used in the audit block." })] },
+      { title: "Audit times and baby", note: "Second timing block: audit block. TIME STARTED, TIME FINISHED and the antibiotic time are repeated here.", fields: [time("deliveryTime", "TIME BABY DELIVERED"), time("closedTime", "TIME SKIN CLOSED")] },
+      { title: "Anaesthesia", fields: [pick("anaesthesiaDept", "Anaesthesia (written as \"Patient under ...\")", L.anaesthesiaDept, { def: "spinal anaesthesia" })] },
       { title: "Operative findings", fields: deptFindings(btl) },
       { title: "Baby", fields: deptBaby }
     ];
-    if (!btl) s.push({ title: "Post operative orders", fields: [choice("nextPreg", "12. Next pregnancy", L.nextPregDept), btlTick()] });
-    else s.push({ title: "Post operative orders", fields: [btlFixed()] });
+    var po = [vteCalc()].concat(enoxFields());
+    if (!btl) po = [choice("nextPreg", "12. Next pregnancy", L.nextPregDept)].concat(po, [btlTick()]);
+    else po = po.concat([btlFixed()]);
+    s.push({ title: "Post operative orders", fields: po });
     return s;
   }
 
@@ -295,7 +331,7 @@
       "PROCEDURE  : {procedure}", "",
       "DATE OF PROCEDURE : {opDate|date}",
       "TIME STARTED  : {startTime|hhmm}hrs",
-      "TIME FINISHED  : {finishTime|hhmm}hrs", "",
+      "TIME FINISHED  : {finishTime|hhmm}hrs{finishDateOut}", "",
       "SUPERVISOR  : {supervisor}", "",
       "SURGEON   : {surgeon}", "",
       "SURGEON's ASSISTANTS : {assistants}", "",
@@ -346,7 +382,7 @@
       "Abdomen closed in layers.", "",
       // Second timing block = audit block (VA). TIME STARTED and TIME FINISHED repeated here.
       "TIME STARTED : {startTime|hhmm}hrs",
-      "TIME FINISHED : {finishTime|hhmm}hrs",
+      "TIME FINISHED : {finishTime|hhmm}hrs{finishDateOut}",
       "TIME OF ANTIBIOTICS : {abxTime|hhmm}hrs",
       pe ? "TIME OF SA Block  : {anaesTime|hhmm}hrs" : "TIME OF ANAESTHESIA : {anaesTime|hhmm}hrs",
       "TIME OF SKIN INCISION : {incisionTime|hhmm}hrs",
@@ -386,7 +422,7 @@
       (n + 5) + ". {rest}", "",
       (n + 6) + ". Keep CBD till patient is ambulating to the toilet and back.", "",
       (n + 7) + ". {fbc}", "",
-      (n + 8) + ". For DVT Prophylaxis post-operatively [VTE Score: {vte}]. Only start anti-coagulation if:",
+      (n + 8) + ". For DVT Prophylaxis post-operatively [VTE Score: {vteScore}]. Only start anti-coagulation if:",
       "a. No known bleeding disorder",
       "b. No post-partum haemorrhage",
       "c. PLT count >75 x109/l",
@@ -394,7 +430,7 @@
       "e. Patient has consented to receive anti-coagulation of choice.", ""
     ]);
     var m = n + 9;
-    if (!pe) { lines.push(m + ". Start anti-coagulation with SC enoxaparin {enoxDose}mg OD for {enoxDays} days at {enoxTime|hhmm}hrs on {enoxDate|date}.", ""); m++; }
+    lines.push(m + ". Start anti-coagulation with SC enoxaparin {enoxDose}mg OD for {enoxDays} days at {enoxTime|hhmm}hrs on {enoxDate|date}.", ""); m++;
     lines.push(m + ". Wound inspection on {woundDate|date} at {woundTime|hhmm}hrs. {sutures}", "");
     lines.push((m + 1) + ". {nextPreg}");
     lines.push({ text: (m + 2) + ". " + HPE_LINE, hpe: true, onlyIfBtl: true });
@@ -405,7 +441,7 @@
     if (!pe) {
       plan.splice(6, 0,
         num("enoxDose", "Enoxaparin dose (mg)", { unit: "mg" }),
-        num("enoxDays", "Enoxaparin days", { }),
+        num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
         time("enoxTime", "Enoxaparin at", { }),
         date("enoxDate", "Enoxaparin on", { }));
     }
@@ -414,11 +450,12 @@
       { title: "Abdomen history", fields: abdomenFields() },
       { title: "Diagnosis and procedure", fields: cotdsHead(pe) },
       { title: "Team", fields: cotdsTeam() },
-      { title: "Perioperative antibiotics", fields: [pick("antibiotic", "Perioperative Antibiotics", L.antibiotic), time("abxTime", "TIME OF ANTIBIOTICS (perioperative antibiotic time)", { hint: "Entered once. Used here and in the audit block." })] },
+      { title: "Perioperative antibiotics", fields: [pick("antibiotic", "Perioperative Antibiotics", L.antibiotic, { def: "IV Cefazolin 2g STAT" }), time("abxTime", "TIME OF ANTIBIOTICS (perioperative antibiotic time)", { hint: "Entered once. Used here and in the audit block." })] },
       { title: "Operative findings", fields: cotdsFindings(pe) },
       { title: "Procedure", fields: cotdsProcedure(pe) },
       { title: "Audit times and baby", note: "Second timing block: audit block. TIME STARTED, TIME FINISHED and the antibiotic time are repeated here.", fields: cotdsTimes(pe) },
       { title: "Complications and closure", fields: [txt("complications", "Complications / Difficulties", { def: pe ? "" : "Nil" })].concat(cotdsClosure()) },
+      { title: "VTE score (KKM 2017)", fields: [vteCalc()] },
       { title: "Plan", fields: plan }
     ];
   }

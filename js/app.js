@@ -1,7 +1,7 @@
 // UI. Holds form state in memory only. No browser storage, cookies or network.
 (function () {
   "use strict";
-  var CFG = window.OPNOTE_CONFIG, TAPI = window.OPNOTE_TEMPLATES, E = window.OPNOTE_ENGINE, EDU = window.OPNOTE_EDUCATION;
+  var CFG = window.OPNOTE_CONFIG, TAPI = window.OPNOTE_TEMPLATES, E = window.OPNOTE_ENGINE, EDU = window.OPNOTE_EDUCATION, VTE = window.OPNOTE_VTE;
   var $ = function (id) { return document.getElementById(id); };
 
   var session = E.createSession();
@@ -37,17 +37,24 @@
   function control(f) {
     var wrap = el("div", { class: "field", id: "fld_" + f.id, "data-field": f.id });
     var id = "in_" + f.id;
+    if (f.type === "vte") return vteControl(f);
     if (f.type === "checkbox") {
       var cl = el("label", { class: "choice" });
       var cb = el("input", { type: "checkbox", id: id, autocomplete: "off", "data-input": f.id });
       cb.checked = f.fixed ? true : values[f.id] === "yes";
       if (f.fixed) { cb.disabled = true; values[f.id] = "yes"; }
-      cb.addEventListener("change", function () { setValue(f.id, cb.checked ? "yes" : ""); invalidate(); updateHpeLock(); });
+      cb.addEventListener("change", function () { setValue(f.id, cb.checked ? "yes" : ""); invalidate(); updateHpeLock(); updateVte(); });
       cl.appendChild(cb);
       cl.appendChild(el("span", null, f.label + (f.fixed ? " (this template is LSCS with BTL)" : "")));
       wrap.appendChild(cl);
-      var lk = el("p", { class: "hint hpe-lock", id: "hpeLock" });
-      wrap.appendChild(lk);
+      if (f.id === "btl") {
+        var lk = el("p", { class: "hint hpe-lock", id: "hpeLock" });
+        wrap.appendChild(lk);
+      }
+      if (f.id === "finishNextDay") {
+        var fd = el("p", { class: "hint", id: "finishDateHint" });
+        wrap.appendChild(fd);
+      }
       return wrap;
     }
     if (f.type === "choice") {
@@ -86,7 +93,7 @@
     }
     input.setAttribute("data-input", f.id);
     var ev = (f.type === "select" || f.type === "date" || f.type === "time") ? "change" : "input";
-    input.addEventListener(ev, function () { setValue(f.id, input.value); refreshVisibility(); invalidate(); });
+    input.addEventListener(ev, function () { setValue(f.id, input.value); refreshVisibility(); invalidate(); updateVte(); });
     if (ev !== "change") input.addEventListener("change", function () { setValue(f.id, input.value); invalidate(); });
     if (f.unit) {
       var wu = el("div", { class: "with-unit" });
@@ -95,6 +102,70 @@
       wrap.appendChild(wu);
     } else wrap.appendChild(input);
     return wrap;
+  }
+
+  function vteControl(f) {
+    var wrap = el("div", { class: "field vte", id: "fld_" + f.id, "data-field": f.id });
+    wrap.appendChild(el("p", { class: "src" }, VTE.SOURCE + ". Tick every risk factor that applies."));
+    VTE.GROUPS.forEach(function (g) {
+      var box = el("fieldset", { class: "vte-group" });
+      box.appendChild(el("legend", null, g.title));
+      g.items.forEach(function (it) {
+        var key = VTE.key(it.id);
+        var lab = el("label", { class: "choice vte-item" });
+        var cb = el("input", { type: "checkbox", id: "in_" + key, autocomplete: "off", "data-input": key, "data-vte": it.id });
+        cb.checked = it.locked ? true : values[key] === "yes";
+        if (it.locked) { cb.disabled = true; values[key] = "yes"; }
+        cb.addEventListener("change", function () {
+          setValue(key, cb.checked ? "yes" : "");
+          if (cb.checked && it.group === "bmi") {
+            VTE.items().forEach(function (o) {
+              if (o.group === "bmi" && o.id !== it.id) {
+                setValue(VTE.key(o.id), "");
+                var other = $("in_" + VTE.key(o.id));
+                if (other) other.checked = false;
+              }
+            });
+          }
+          invalidate();
+          updateVte();
+        });
+        lab.appendChild(cb);
+        lab.appendChild(el("span", { class: "vte-label" }, it.label + (it.star ? " *" : "") + (it.locked ? " (always counted for caesarean section)" : "")));
+        lab.appendChild(el("span", { class: "vte-pts" }, String(it.points)));
+        box.appendChild(lab);
+      });
+      wrap.appendChild(box);
+    });
+    wrap.appendChild(el("p", { class: "hint" }, VTE.FOOTNOTE));
+    var res = el("div", { class: "vte-result", id: "vteResult", "aria-live": "polite" });
+    wrap.appendChild(res);
+    return wrap;
+  }
+
+  function updateVte() {
+    var res = $("vteResult");
+    if (!res) return;
+    res.textContent = "";
+    var sc = VTE.score(values);
+    var total = el("p", { class: "vte-total" });
+    total.appendChild(el("span", null, "Total score"));
+    total.appendChild(el("strong", null, String(sc.total)));
+    res.appendChild(total);
+    VTE.recommendations(sc.total).forEach(function (r) {
+      res.appendChild(el("p", { class: "vte-rec-label" }, "Postnatal, score " + r.score + ":"));
+      res.appendChild(el("p", { class: "vte-rec" }, r.text));
+    });
+    res.appendChild(el("p", { class: "vte-counsel" }, VTE.COUNSELLING));
+    var fd = $("finishDateHint");
+    if (fd) {
+      fd.textContent = "";
+      if (values.finishNextDay === "yes" && E.parseDate(values.opDate)) {
+        var d = E.parseDate(values.opDate);
+        var nd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+        fd.textContent = "Finish date: " + E.fmtDate(nd.getFullYear() + "-" + String(nd.getMonth() + 1).padStart(2, "0") + "-" + String(nd.getDate()).padStart(2, "0")) + " (the day after the operation date)";
+      }
+    }
   }
 
   function setValue(id, v) {
@@ -118,6 +189,7 @@
     $("tplSource").textContent = "Wording follows: " + tpl.source;
     refreshVisibility();
     updateHpeLock();
+    updateVte();
   }
 
   function refreshVisibility() {
@@ -296,7 +368,8 @@
   sel.addEventListener("change", function () {
     var next = E.templateById(sel.value);
     if (!next) return;
-    var dirty = E.allFields(tpl).some(function (f) { var b = E.blankValues(tpl)[f.id]; return String(values[f.id] || "") !== String(b || ""); });
+    var base = E.blankValues(tpl);
+      var dirty = Object.keys(base).some(function (k) { return String(values[k] || "") !== String(base[k] || ""); });
     if (dirty && !window.confirm("Change template? Every field will be cleared.")) { sel.value = tpl.id; return; }
     // Changing template clears all fields. The demo flag is kept unless New patient is pressed.
     tpl = next;

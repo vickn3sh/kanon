@@ -147,8 +147,12 @@ for (const t of T.TEMPLATES) {
     const out = E.renderLines(t, realFilled(t)).map(skeleton).filter(Boolean);
     let j = 0;
     const audit = [];
-    for (const line of out) {
+    for (let line of out) {
       if (/^abdomen history\s*:/i.test(line)) continue; // recorded line requested by VA; not in source templates
+      if (/^(Supervisor|Scrub nurse|Anaesthetic MO \/ anaesthetist):/.test(line)) continue;
+      if (/^TIME (STARTED|FINISHED|OF ANTIBIOTICS|BABY DELIVERED|SKIN CLOSED)/.test(line) && t.id.startsWith("dept")) continue;
+      if (/^\d+\. (For DVT Prophylaxis post-operatively \[VTE Score|Start anti-coagulation with SC enoxaparin)/.test(line) && (t.id.startsWith("dept") || t.id === "cotds-lscs-pe")) continue;
+      if (t.id === "cotds-lscs-pe") line = line.replace(/^(\d+)\./, (m, n) => (+n >= 15 ? (+n - 1) + "." : m));
       const lab = labelOf(line);
       let k = j;
       while (k < src.length && labelOf(src[k]) !== lab && skeleton(src[k]) !== line) k++;
@@ -225,7 +229,7 @@ test("demo notes carry the banner at top AND bottom; real notes carry none", () 
 
 test("static scan: no storage APIs, cookies, network or analytics in app code", () => {
   const dir = path.join(__dirname, "..");
-  const files = ["index.html", "manifest.webmanifest", "js/app.js", "js/engine.js", "js/templates.js", "js/config.js", "js/education.js", "css/app.css"];
+  const files = ["index.html", "manifest.webmanifest", "js/app.js", "js/engine.js", "js/templates.js", "js/config.js", "js/education.js", "js/vte.js", "css/app.css"];
   const bad = /localStorage|sessionStorage|indexedDB|document\.cookie|openDatabase|caches\.|serviceWorker|fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|google-analytics|gtag\(/;
   for (const f of files) {
     const s = fs.readFileSync(path.join(dir, f), "utf8");

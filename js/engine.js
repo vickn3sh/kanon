@@ -2,6 +2,7 @@
 (function (root) {
   var TAPI = (typeof module !== "undefined" && module.exports) ? require("./templates.js") : root.OPNOTE_TEMPLATES;
   var CFG = (typeof module !== "undefined" && module.exports) ? require("./config.js") : root.OPNOTE_CONFIG;
+  var VTE = (typeof module !== "undefined" && module.exports) ? require("./vte.js") : root.OPNOTE_VTE;
 
   var DEMO_BANNER = "PRACTICE NOTE – DUMMY DATA – NOT FOR PATIENT RECORDS";
   var DEMO_NAME = "DEMO PATIENT";
@@ -22,6 +23,7 @@
   function blankValues(tpl) {
     var v = {};
     allFields(tpl).forEach(function (f) { v[f.id] = f.def !== undefined ? f.def : ""; });
+    VTE.items().forEach(function (it) { v[VTE.key(it.id)] = it.locked ? "yes" : ""; });
     return v;
   }
 
@@ -104,7 +106,7 @@
         errors.push({ field: f.id, label: f.label, msg: f.label + " is not a valid time." });
     });
 
-    if (values.ic && String(values.ic).trim() !== "") {
+    if (values.ic && String(values.ic).trim() !== "" && (!values.idType || values.idType === "IC")) {
       var p = icProblem(values.ic);
       if (p) errors.push({ field: "ic", label: byId.ic.label, msg: p });
     }
@@ -131,8 +133,18 @@
 
     // Times
     var st = parseTime(values.startTime), ft = parseTime(values.finishTime);
-    if (st !== null && ft !== null && ft <= st)
-      errors.push({ field: "finishTime", label: byId.finishTime.label, msg: byId.finishTime.label + " must be after " + byId.startTime.label + "." });
+    if (st !== null && ft !== null) {
+      if (values.finishNextDay === "yes") {
+        // Finish is on the next day: allowed only if it is still within 24 hours of the start.
+        if (ft >= st) errors.push({ field: "finishNextDay", label: "Finished after midnight (next day)", msg: byId.finishTime.label + " is not earlier than " + byId.startTime.label + ", so it is not after midnight. Untick next day or check the times." });
+      } else if (ft <= st) {
+        errors.push({ field: "finishTime", label: byId.finishTime.label, msg: byId.finishTime.label + " must be after " + byId.startTime.label + ". If the operation passed midnight, tick \"Finished after midnight (next day)\"." });
+      }
+    }
+    if (byId.enoxDays && values.enoxDays !== undefined && String(values.enoxDays).trim() !== "" && +values.enoxDays < VTE.MIN_DAYS)
+      errors.push({ field: "enoxDays", label: byId.enoxDays.label, msg: "Enoxaparin duration cannot be under " + VTE.MIN_DAYS + " days." });
+    if (VTE.score(values).total >= 2 && values.vte_bmiHigh === "yes" && values.vte_bmiMid === "yes")
+      errors.push({ field: "vteCalc", label: "VTE score", msg: "Tick only one obesity row." });
 
     if (byId.abxTime) {
       var at = parseTime(values.abxTime);
@@ -182,6 +194,13 @@
     v.__enox = values.enox;
     v.abdomenOut = values.abdomen ? (values.abdomen === "Previous caesarean section" ? values.abdomen + " (" + (values.prevCS || "") + ")" : values.abdomen) : "";
     var btlDone = tpl.btlAlways || values.btl === "yes";
+    v.vteScore = String(VTE.score(values).total);
+    if (values.idType === "Passport" || values.idType === "Other ID") v.ic = String(values.ic || "") + " (" + values.idType + ")";
+    v.finishDateOut = "";
+    if (values.finishNextDay === "yes") {
+      var od = parseDate(values.opDate);
+      if (od) { var nd = new Date(od.getFullYear(), od.getMonth(), od.getDate() + 1); v.finishDateOut = " (" + fmtDate(nd.getFullYear() + "-" + String(nd.getMonth() + 1).padStart(2, "0") + "-" + String(nd.getDate()).padStart(2, "0")) + ")"; }
+    }
     var lines = tpl.lines.filter(function (line) {
       if (typeof line === "object" && line.onlyIfBtl && !btlDone) return false;
       return true;
@@ -224,7 +243,7 @@
       firstLayer: "First layer of uterine incision closed with Novosyn - 1 (not locked)",
       abxTime: "09:00", anaesTime: "08:50", incisionTime: "09:10", deliveryTime: "09:15", closedTime: "09:55",
       abgPh: "7.30", abgBe: "-2", abgHco3: "22", abgPco2: "45",
-      complications: "Nil", enoxDose: "00", enoxDays: "00", enoxTime: "00:00",
+      complications: "Nil", enoxDose: "00", enoxDays: "10", enoxTime: "00:00",
       rectus: "Novosyn 1", subcut: "Novosyn 1", skin: "Novosyn Quick - 3/0 GS60",
       transferTo: "ward", reassessTime: "16:00", rest: "0", restTill: "15:00", fbc: "0", vte: "2",
       sutures: "0", nextPreg: "0", woundTime: "10:00"
@@ -246,7 +265,7 @@
     templateById: templateById, allFields: allFields, blankValues: blankValues, isVisible: isVisible,
     looksDummy: looksDummy, createSession: createSession, loadSample: loadSample, noteEdit: noteEdit, newPatient: newPatient,
     validate: validate, renderLines: renderLines, buildNote: buildNote, noteText: noteText, sampleValues: sampleValues,
-    fmtDate: fmtDate, fmtTime: fmtTime, icProblem: icProblem, parseDate: parseDate, parseTime: parseTime
+    VTE: VTE, fmtDate: fmtDate, fmtTime: fmtTime, icProblem: icProblem, parseDate: parseDate, parseTime: parseTime
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.OPNOTE_ENGINE = API;
