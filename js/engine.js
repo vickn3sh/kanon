@@ -1,0 +1,253 @@
+// Pure logic: validation, note generation, demo-mode flag. No DOM, no storage, no network.
+(function (root) {
+  var TAPI = (typeof module !== "undefined" && module.exports) ? require("./templates.js") : root.OPNOTE_TEMPLATES;
+  var CFG = (typeof module !== "undefined" && module.exports) ? require("./config.js") : root.OPNOTE_CONFIG;
+
+  var DEMO_BANNER = "PRACTICE NOTE – DUMMY DATA – NOT FOR PATIENT RECORDS";
+  var DEMO_NAME = "DEMO PATIENT";
+  var DEMO_IC = "000000-00-0000";
+
+  function templateById(id) {
+    for (var i = 0; i < TAPI.TEMPLATES.length; i++) if (TAPI.TEMPLATES[i].id === id) return TAPI.TEMPLATES[i];
+    return null;
+  }
+
+  function allFields(tpl) {
+    var out = [];
+    tpl.sections.forEach(function (s) { s.fields.forEach(function (f) { out.push(f); }); });
+    return out;
+  }
+
+  // Fresh values for a template: template defaults only, never a previous patient.
+  function blankValues(tpl) {
+    var v = {};
+    allFields(tpl).forEach(function (f) { v[f.id] = f.def !== undefined ? f.def : ""; });
+    return v;
+  }
+
+  function isVisible(f, values) {
+    if (!f.showIf) return true;
+    var ctl = values[f.showIf.field];
+    if (f.showIf.value !== undefined) return ctl === f.showIf.value;
+    return ctl === String(f.showIf.index);
+  }
+
+  function digits(s) { return String(s || "").replace(/\D/g, ""); }
+
+  // Dummy detection: the sample name or the all-zero sample IC turns demo mode on.
+  function looksDummy(values) {
+    var n = String(values.name || "").trim().toUpperCase();
+    if (n === DEMO_NAME || /\b(DEMO|DUMMY|TEST PATIENT|SAMPLE)\b/.test(n)) return true;
+    var ic = digits(values.ic);
+    if (ic.length === 12 && /^0+$/.test(ic)) return true;
+    return false;
+  }
+
+  // Demo flag. Only newPatient() clears it.
+  function createSession() { return { demo: false }; }
+  function loadSample(session) { session.demo = true; return session; }
+  function noteEdit(session, values) { if (looksDummy(values)) session.demo = true; return session; }
+  function newPatient(session) { session.demo = false; return session; }
+
+  function parseDate(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+    if (!m) return null;
+    var d = new Date(+m[1], +m[2] - 1, +m[3]);
+    if (d.getFullYear() !== +m[1] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return null;
+    return d;
+  }
+  function parseTime(s) {
+    var m = /^(\d{2}):(\d{2})$/.exec(String(s || ""));
+    if (!m || +m[1] > 23 || +m[2] > 59) return null;
+    return +m[1] * 60 + +m[2];
+  }
+  function fmtDate(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : (s || ""); }
+  function fmtTime(s) { return String(s || "").replace(":", ""); }
+
+  function icProblem(ic) {
+    var d = digits(ic);
+    if (d.length !== 12) return "IC must have 12 digits (YYMMDD-PB-####).";
+    var mm = +d.slice(2, 4), dd = +d.slice(4, 6);
+    if (/^0+$/.test(d)) return null; // sample IC 000000-00-0000 (demo mode)
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return "IC birth date digits are not a valid date. Check the IC against the wristband.";
+    return null;
+  }
+
+  // validate(tpl, values, today) -> {errors:[{field,label,msg}], warnings:[...], missing:[labels]}
+  function validate(tpl, values, today) {
+    today = today || new Date();
+    var errors = [], warnings = [];
+    var fields = allFields(tpl);
+    var byId = {};
+    fields.forEach(function (f) { byId[f.id] = f; });
+
+    fields.forEach(function (f) {
+      if (!isVisible(f, values)) return;
+      var v = values[f.id];
+      var empty = v === undefined || v === null || String(v).trim() === "";
+      if (f.required && empty) errors.push({ field: f.id, label: f.label, msg: f.label + " is missing." });
+      if (!empty && f.type === "select" && f.options.indexOf(v) < 0)
+        errors.push({ field: f.id, label: f.label, msg: f.label + ": \"" + v + "\" is not on the controlled list." });
+      if (!empty && f.type === "choice" && f.options.indexOf(values["__choice_" + f.id]) < 0 && f.options.map(function (_, i) { return String(i); }).indexOf(String(v)) < 0)
+        errors.push({ field: f.id, label: f.label, msg: f.label + " choice is not on the list." });
+      if (!empty && f.type === "number" && !(isFinite(+v) && +v >= 0))
+        errors.push({ field: f.id, label: f.label, msg: f.label + " must be a number." });
+      if (!empty && f.type === "number" && f.integer && !/^\d+$/.test(String(v).trim()))
+        errors.push({ field: f.id, label: f.label, msg: f.label + " must be a whole number." });
+      if (!empty && f.type === "number" && f.min !== undefined && +v < f.min)
+        errors.push({ field: f.id, label: f.label, msg: f.label + " must be " + f.min + " or more." });
+      if (!empty && f.type === "number" && f.max !== undefined && +v > f.max)
+        errors.push({ field: f.id, label: f.label, msg: f.label + " cannot be more than " + f.max + "." });
+      if (!empty && f.type === "date" && !parseDate(v))
+        errors.push({ field: f.id, label: f.label, msg: f.label + " is not a valid date." });
+      if (!empty && f.type === "time" && parseTime(v) === null)
+        errors.push({ field: f.id, label: f.label, msg: f.label + " is not a valid time." });
+    });
+
+    if (values.ic && String(values.ic).trim() !== "") {
+      var p = icProblem(values.ic);
+      if (p) errors.push({ field: "ic", label: byId.ic.label, msg: p });
+    }
+
+    // Operation date
+    var od = parseDate(values.opDate);
+    if (od) {
+      var t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      if (od > t0) errors.push({ field: "opDate", label: byId.opDate.label, msg: byId.opDate.label + " is in the future." });
+      else if (od.getFullYear() !== today.getFullYear())
+        warnings.push({ field: "opDate", label: byId.opDate.label, msg: byId.opDate.label + " is in " + od.getFullYear() + ", not " + today.getFullYear() + ". Check the year." });
+      if ((t0 - od) / 86400000 > 31)
+        warnings.push({ field: "opDate", label: byId.opDate.label, msg: byId.opDate.label + " is more than 31 days ago. Check the date." });
+    }
+
+    // Other dates: not before the operation date (warnings), valid already checked
+    ["woundDate", "stoDate", "enoxDate"].forEach(function (id) {
+      if (!byId[id]) return;
+      var f = byId[id];
+      if (!isVisible(f, values)) return;
+      var d = parseDate(values[id]);
+      if (d && od && d < od) errors.push({ field: id, label: f.label, msg: f.label + " is before the operation date." });
+    });
+
+    // Times
+    var st = parseTime(values.startTime), ft = parseTime(values.finishTime);
+    if (st !== null && ft !== null && ft <= st)
+      errors.push({ field: "finishTime", label: byId.finishTime.label, msg: byId.finishTime.label + " must be after " + byId.startTime.label + "." });
+
+    if (byId.abxTime) {
+      var at = parseTime(values.abxTime);
+      if (at !== null && st !== null) {
+        if (at > st) warnings.push({ field: "abxTime", label: byId.abxTime.label, msg: "Antibiotic time is after TIME STARTED. Prophylaxis is normally given before skin incision. Check the time." });
+        else if (st - at > 60) warnings.push({ field: "abxTime", label: byId.abxTime.label, msg: "Antibiotic time is more than 60 minutes before TIME STARTED. Check the time." });
+      }
+      var order = [["anaesTime", "incisionTime"], ["incisionTime", "deliveryTime"], ["deliveryTime", "closedTime"]];
+      order.forEach(function (pair) {
+        var a = parseTime(values[pair[0]]), b = parseTime(values[pair[1]]);
+        if (a !== null && b !== null && b < a)
+          warnings.push({ field: pair[1], label: byId[pair[1]].label, msg: byId[pair[1]].label + " is before " + byId[pair[0]].label + ". Check the times." });
+      });
+      var ct = parseTime(values.closedTime);
+      if (ct !== null && ft !== null && ct > ft)
+        warnings.push({ field: "closedTime", label: byId.closedTime.label, msg: "TIME SKIN CLOSED is after TIME FINISHED. Check the times." });
+      var it = parseTime(values.incisionTime);
+      if (it !== null && st !== null && it < st)
+        warnings.push({ field: "incisionTime", label: byId.incisionTime.label, msg: "TIME OF SKIN INCISION is before TIME STARTED. Check the times." });
+    }
+
+    return { ok: errors.length === 0, errors: errors, warnings: warnings, missing: errors.filter(function (e) { return / is missing\.$/.test(e.msg); }).map(function (e) { return e.label; }) };
+  }
+
+  // Resolve choice fields into output text.
+  function resolveChoices(tpl, values) {
+    var v = Object.assign({}, values);
+    allFields(tpl).forEach(function (f) {
+      if (f.type !== "choice") return;
+      var idx = parseInt(values[f.id], 10);
+      var opt = f.options[idx];
+      if (opt === undefined) { v[f.id] = ""; return; }
+      v[f.id] = opt.replace(/\{(\w+)(?:\|(\w+))?\}/g, function (_, k) {
+        var val = values[k] || "";
+        var kf = allFields(tpl).filter(function (x) { return x.id === k; })[0];
+        if (kf && kf.type === "date") return fmtDate(val);
+        if (kf && kf.type === "time") return fmtTime(val);
+        return val;
+      });
+    });
+    if (v.subcut !== undefined) v.subcutOut = v.subcut === "Not closed" ? "" : v.subcut;
+    return v;
+  }
+
+  function renderLines(tpl, values) {
+    var v = resolveChoices(tpl, values);
+    v.__enox = values.enox;
+    v.abdomenOut = values.abdomen ? (values.abdomen === "Previous caesarean section" ? values.abdomen + " (" + (values.prevCS || "") + ")" : values.abdomen) : "";
+    var btlDone = tpl.btlAlways || values.btl === "yes";
+    var lines = tpl.lines.filter(function (line) {
+      if (typeof line === "object" && line.onlyIfBtl && !btlDone) return false;
+      return true;
+    }).map(function (line) { return typeof line === "object" ? line.text : line; });
+    return lines.map(function (line) {
+      return line.replace(/\{(\w+)(?:\|(\w+))?\}/g, function (_, k, fmt) {
+        var val = v[k] === undefined || v[k] === null ? "" : String(v[k]);
+        if (fmt === "date") return fmtDate(val);
+        if (fmt === "hhmm") return fmtTime(val);
+        return val;
+      });
+    });
+  }
+
+  // Build the note. demo=true wraps it with the banner at top AND bottom.
+  function buildNote(tpl, values, demo) {
+    var body = renderLines(tpl, values);
+    if (demo) return [DEMO_BANNER, ""].concat(body, ["", DEMO_BANNER]);
+    return body;
+  }
+
+  function noteText(tpl, values, demo) { return buildNote(tpl, values, demo).join("\n"); }
+
+  // Sample data, obviously fake. Loading it always turns demo mode on.
+  function sampleValues(tpl) {
+    var v = blankValues(tpl);
+    var common = {
+      name: DEMO_NAME, ic: DEMO_IC, rn: "DEMO-RN-0000",
+      opDate: "", startTime: "09:10", finishTime: "09:55"
+    };
+    Object.keys(common).forEach(function (k) { if (k in v) v[k] = common[k]; });
+    var extra = {
+      surgeon: "DEMO SURGEON", assistant: "DEMO ASSISTANT", assistants: "DEMO ASSISTANT",
+      supervisor: "DEMO SUPERVISOR", scrub: "DEMO SCRUB NURSE", circulating: "DEMO CIRCULATING NURSE",
+      anaesthetist: "DEMO ANAESTHETIST", anaesAssist: "", anaesNurse: "",
+      antibiotic: "IV Cefazolin 2g STAT", engagement: "Not engaged", liquor: tpl.id.indexOf("cotds") === 0 ? "Clear." : "Clear",
+      urine: "Clear", sex: tpl.id.indexOf("cotds") === 0 ? "Female" : "girl", bw: tpl.id.indexOf("cotds") === 0 ? "3.10" : "3100",
+      apgar1: "9", apgar5: "10", ebl: "400", postopUrine: "Yes", bloodUrine: "No",
+      anaesthesia: "subarachnoid block", delivery: "Baby delivered (Forceps used)", cordClamp: "Cord clamping delayed by 1 minute",
+      firstLayer: "First layer of uterine incision closed with Novosyn - 1 (not locked)",
+      abxTime: "09:00", anaesTime: "08:50", incisionTime: "09:10", deliveryTime: "09:15", closedTime: "09:55",
+      abgPh: "7.30", abgBe: "-2", abgHco3: "22", abgPco2: "45",
+      complications: "Nil", enoxDose: "00", enoxDays: "00", enoxTime: "00:00",
+      rectus: "Novosyn 1", subcut: "Novosyn 1", skin: "Novosyn Quick - 3/0 GS60",
+      transferTo: "ward", reassessTime: "16:00", rest: "0", restTill: "15:00", fbc: "0", vte: "2",
+      sutures: "0", nextPreg: "0", woundTime: "10:00"
+    };
+    if ("abdomen" in v) v.abdomen = "Virgin abdomen";
+    if (tpl.id === "dept-lscs-btl") {
+      extra.preop = "G 2 P 1 @ 38 weeks, for bilateral tubal ligation (DEMO)";
+      extra.postop = "Para 2 post LSCS and bilateral tubal ligation (DEMO)";
+    } else {
+      extra.preop = "G 2 P 1 @ 39 weeks, for elective LSCS (DEMO)";
+      extra.postop = "Para 2 post LSCS for previous LSCS (DEMO)";
+    }
+    Object.keys(extra).forEach(function (k) { if (k in v) v[k] = extra[k]; });
+    return v;
+  }
+
+  var API = {
+    DEMO_BANNER: DEMO_BANNER, DEMO_NAME: DEMO_NAME, DEMO_IC: DEMO_IC,
+    templateById: templateById, allFields: allFields, blankValues: blankValues, isVisible: isVisible,
+    looksDummy: looksDummy, createSession: createSession, loadSample: loadSample, noteEdit: noteEdit, newPatient: newPatient,
+    validate: validate, renderLines: renderLines, buildNote: buildNote, noteText: noteText, sampleValues: sampleValues,
+    fmtDate: fmtDate, fmtTime: fmtTime, icProblem: icProblem, parseDate: parseDate, parseTime: parseTime
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
+  else root.OPNOTE_ENGINE = API;
+})(typeof self !== "undefined" ? self : this);

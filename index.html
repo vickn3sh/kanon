@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; manifest-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Kanon</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="top-row">
+    <h1 id="appName">Kanon</h1>
+    <span class="ver" id="appVer"></span>
+  </div>
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" class="tab" id="tabNote" aria-controls="viewNote" aria-selected="true">Op note</button>
+    <button type="button" class="tab" id="tabLearn" aria-controls="viewLearn" aria-selected="false">CS basics</button>
+  </nav>
+</header>
+
+<div id="demoStrip" class="demo-strip" hidden>PRACTICE MODE – DUMMY DATA – notes are marked as practice notes</div>
+
+<main id="main">
+  <section id="viewNote" aria-labelledby="tabNote">
+    <div class="privacy">Nothing you type is saved. Closing or reloading this page clears the form. Copy or print the note before you leave.</div>
+
+    <div class="card">
+      <label class="lbl" for="tplSelect">Template</label>
+      <select id="tplSelect" autocomplete="off"></select>
+      <p class="src" id="tplSource"></p>
+      <button type="button" class="btn secondary" id="btnSample">Load sample (practice)</button>
+    </div>
+
+    <form id="noteForm" autocomplete="off" novalidate></form>
+
+    <div id="problems" class="problems" role="alert" hidden></div>
+
+    <div class="actions">
+      <button type="button" class="btn primary" id="btnGenerate">Generate op note</button>
+      <button type="button" class="btn danger" id="btnNew">New patient</button>
+    </div>
+
+    <section id="output" class="output" hidden aria-labelledby="outTitle">
+      <h2 id="outTitle">Generated op note</h2>
+      <div id="bannerTop" class="banner" hidden>PRACTICE NOTE – DUMMY DATA – NOT FOR PATIENT RECORDS</div>
+      <div id="outWarn" class="warnbox" hidden></div>
+      <pre id="noteText" class="note"></pre>
+      <p id="hpeNote" class="hint" hidden></p>
+      <div id="bannerBottom" class="banner" hidden>PRACTICE NOTE – DUMMY DATA – NOT FOR PATIENT RECORDS</div>
+      <div class="actions">
+        <button type="button" class="btn primary" id="btnCopy">Copy note</button>
+        <button type="button" class="btn secondary" id="btnPrint">Print note</button>
+      </div>
+      <p id="copyStatus" class="status" role="status"></p>
+      <label class="lbl" for="copyFallback" id="copyFallbackLabel" hidden>Copy this text</label>
+      <textarea id="copyFallback" readonly hidden autocomplete="off"></textarea>
+    </section>
+  </section>
+
+  <section id="viewLearn" aria-labelledby="tabLearn" hidden>
+    <h2 class="learn-title">Caesarean section basics for assistants</h2>
+    <p class="src">Short extracts from CS Training Manual v1.0. Each card cites its module.</p>
+    <div id="learnBody"></div>
+  </section>
+</main>
+
+<footer class="foot" id="footer"></footer>
+
+<div id="printArea" class="print-area" aria-hidden="true">
+  <div id="printBannerTop" class="banner">PRACTICE NOTE – DUMMY DATA – NOT FOR PATIENT RECORDS</div>
+  <pre id="printText" class="note"></pre>
+  <div id="printBannerBottom" class="banner">PRACTICE NOTE – DUMMY DATA – NOT FOR PATIENT RECORDS</div>
+  <p id="printFooter" class="print-foot"></p>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/templates.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/education.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
