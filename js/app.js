@@ -148,6 +148,7 @@
       lastNote = null;
       $("output").hidden = true;
       $("copyStatus").textContent = "";
+      $("noteText").textContent = $("printText").textContent = $("copyFallback").value = "";
     }
   }
 
@@ -300,6 +301,7 @@
     // Changing template clears all fields. The demo flag is kept unless New patient is pressed.
     tpl = next;
     values = E.blankValues(tpl);
+    invalidate();
     lastNote = null;
     $("output").hidden = true;
     renderForm();
@@ -309,6 +311,7 @@
   $("btnSample").addEventListener("click", function () {
     E.loadSample(session);
     values = E.sampleValues(tpl);
+    invalidate();
     values.opDate = todayISO();
     if ("woundDate" in values) values.woundDate = todayISO();
     if ("enoxDate" in values) values.enoxDate = todayISO();
