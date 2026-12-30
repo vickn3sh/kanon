@@ -152,9 +152,9 @@ test("plan wording: repeat caesarean, vaginal birth, removal and enoxaparin line
   }
 });
 
-test("Save to C20 is configured by placeholder and CSP allows only the Apps Script hosts", () => {
+test("Save to C20 points only at the deployed Apps Script exec URL; CSP allows only Apps Script hosts", () => {
   const cfg = require("../js/config.js");
-  assert.equal(cfg.C20_SAVE_URL, "");
+  assert.match(cfg.C20_SAVE_URL, /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/);
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.match(html, /id="btnSaveC20"/);
   assert.match(html, /id="c20Pass" type="password" autocomplete="off"/);
