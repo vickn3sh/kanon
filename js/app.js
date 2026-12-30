@@ -1,11 +1,12 @@
 // UI. Holds form state in memory only. No browser storage, cookies or network.
 (function () {
   "use strict";
-  var CFG = window.OPNOTE_CONFIG, TAPI = window.OPNOTE_TEMPLATES, E = window.OPNOTE_ENGINE, EDU = window.OPNOTE_EDUCATION, VTE = window.OPNOTE_VTE;
+  var PAGES = window.OPNOTE_PAGES, CFG = window.OPNOTE_CONFIG, TAPI = window.OPNOTE_TEMPLATES, E = window.OPNOTE_ENGINE, VTE = window.OPNOTE_VTE;
   var $ = function (id) { return document.getElementById(id); };
 
   var session = E.createSession();
-  var tpl = TAPI.TEMPLATES[0];
+  var defaultTemplate = TAPI.TEMPLATES.filter(function (t) { return t.id === "cotds-lscs"; })[0];
+  var tpl = defaultTemplate;
   var values = E.blankValues(tpl);
   var lastNote = null; // { text, demo }
 
@@ -558,7 +559,7 @@
 
   function resetAll(keepTemplate) {
     E.newPatient(session);
-    if (!keepTemplate) { tpl = TAPI.TEMPLATES[0]; sel.value = tpl.id; }
+    if (!keepTemplate) { tpl = defaultTemplate; sel.value = tpl.id; }
     values = E.blankValues(tpl);
     lastNote = null;
     renderForm();
@@ -609,26 +610,90 @@
     window.scrollTo(0, 0);
   });
 
-  // ---------- tabs ----------
-  function showTab(learn) {
-    $("viewLearn").hidden = !learn;
-    $("viewNote").hidden = learn;
-    $("tabLearn").setAttribute("aria-selected", learn ? "true" : "false");
-    $("tabNote").setAttribute("aria-selected", learn ? "false" : "true");
-    window.scrollTo(0, 0);
-  }
-  $("tabLearn").addEventListener("click", function () { showTab(true); });
-  $("tabNote").addEventListener("click", function () { showTab(false); });
+  // ---------- home and pages ----------
+  var currentPage = "home";
+  var scrollPositions = {};
+  var pageViews = { note: "viewNote", learn: "viewLearn", checklist: "viewChecklist" };
 
-  // ---------- education ----------
-  EDU.forEach(function (c) {
+  function showPage(page, focus) {
+    if (page !== "home" && !Object.prototype.hasOwnProperty.call(pageViews, page)) page = "home";
+    currentPage = page;
+    document.body.setAttribute("data-page", page);
+    document.querySelector(".skip").setAttribute("href", page === "home" ? "#viewHome" : "#main");
+    $("viewHome").hidden = page !== "home";
+    Object.keys(pageViews).forEach(function (key) {
+      $(pageViews[key]).hidden = key !== page;
+    });
+    $("pageName").textContent = page === "home" ? "" : PAGES.PAGE_NAMES[page];
+    window.scrollTo(0, page === "home" ? 0 : (scrollPositions[page] || 0));
+    if (focus) {
+      var target = page === "home" ? $("homeTitle") : $(pageViews[page]);
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function openPage(page) {
+    scrollPositions.home = window.scrollY;
+    if (window.history && window.history.pushState && window.history.state !== null) {
+      window.history.pushState({ kanonPage: page }, "");
+    } else if (window.history && window.history.pushState) {
+      window.history.replaceState({ kanonPage: "home" }, "");
+      window.history.pushState({ kanonPage: page }, "");
+    }
+    showPage(page, true);
+  }
+
+  function goHome() {
+    scrollPositions[currentPage] = window.scrollY;
+    if (window.history && window.history.state && window.history.state.kanonPage && window.history.state.kanonPage !== "home") {
+      window.history.back();
+    } else {
+      showPage("home", true);
+    }
+  }
+
+  Object.keys(PAGES.PAGE_NAMES).forEach(function (key) {
+    var button = el("button", { type: "button", class: "home-button", "data-page-target": key, "aria-controls": pageViews[key] });
+    button.appendChild(el("span", null, PAGES.PAGE_NAMES[key]));
+    button.addEventListener("click", function () { openPage(key); });
+    $("homeMenu").appendChild(button);
+  });
+  $("btnHome").addEventListener("click", goHome);
+
+  if (window.history && window.history.replaceState) {
+    window.history.replaceState({ kanonPage: "home" }, "");
+    window.addEventListener("popstate", function (ev) {
+      scrollPositions[currentPage] = window.scrollY;
+      showPage(ev.state && ev.state.kanonPage ? ev.state.kanonPage : "home", true);
+    });
+  }
+
+  // ---------- education and checklist ----------
+  $("learnIntro").textContent = PAGES.BASICS.intro;
+  $("learnTitle").textContent = PAGES.BASICS.title;
+  PAGES.BASICS.steps.forEach(function (step) {
     var card = el("section", { class: "group learn-card" });
-    card.appendChild(el("h3", null, c.title));
-    card.appendChild(el("p", { class: "cite" }, c.cite));
+    card.appendChild(el("h3", null, step.title));
     var ul = el("ul");
-    c.points.forEach(function (p) { ul.appendChild(el("li", null, p)); });
+    step.points.forEach(function (point) {
+      var li = el("li");
+      li.appendChild(el("strong", null, point.role));
+      li.appendChild(el("span", null, " " + point.text + " "));
+      li.appendChild(el("span", { class: "learn-source" }, point.source));
+      ul.appendChild(li);
+    });
     card.appendChild(ul);
     $("learnBody").appendChild(card);
+  });
+
+  $("viewChecklist").appendChild(el("h2", { class: "learn-title", id: "checklistTitle" }, PAGES.CHECKLIST.title));
+  PAGES.CHECKLIST.sections.forEach(function (section) {
+    var card = el("section", { class: "group checklist-card" });
+    card.appendChild(el("h3", null, section.title));
+    var ul = el("ul");
+    section.items.forEach(function (item) { ul.appendChild(el("li", null, item)); });
+    card.appendChild(ul);
+    $("viewChecklist").appendChild(card);
   });
 
   sel.value = tpl.id;

@@ -157,3 +157,33 @@ pre.note { background: var(--surface); border: 1px solid var(--line); border-rad
   /* The passcode field previously used the browser default; keep it readable without iOS zoom and tappable. */
   input[type=password] { font-size: 16px; min-height: 44px; }
 }
+
+/* Home and page navigation */
+.home { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; justify-content: flex-start; max-width: 520px; padding: 48px 20px 32px; }
+.home-brand { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0 0 36px; }
+.home-icon { display: block; width: 88px; height: 88px; border-radius: 20px; }
+#homeTitle { color: var(--accent); font-size: 30px; line-height: 1.2; }
+.home-menu { display: grid; gap: 12px; width: 100%; }
+.home-button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 72px; padding: 16px 20px; border: 1.5px solid var(--accent); border-radius: var(--radius); background: var(--surface); color: var(--accent); font: inherit; font-size: 17px; font-weight: 700; text-align: left; cursor: pointer; }
+.home-button:first-child { background: var(--accent); color: var(--accent-ink); }
+.home-button:active { background: #f6e8ec; color: var(--accent); }
+.page-nav { align-items: center; justify-content: space-between; gap: 12px; }
+.top .back-home { flex: 0 0 auto; padding: 0 12px 0 0; color: #ffffff; text-align: left; }
+.page-name { color: #ffffff; font-size: 15px; font-weight: 600; text-align: right; }
+#homeTitle:focus, #viewNote:focus, #viewLearn:focus, #viewChecklist:focus { outline: none; }
+
+.learn-intro { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+#learnTitle, #checklistTitle { color: var(--accent); margin-bottom: 16px; }
+.learn-card li:last-child { margin-bottom: 0; }
+.learn-source { color: #666666; font-size: 12px; }
+.checklist-card h3 { color: var(--accent); font-size: 17px; margin: 0 0 12px; }
+.checklist-card ul { margin: 0; padding-left: 20px; }
+.checklist-card li { padding: 4px 0; }
+
+@media screen {
+  body[data-page="home"] .top,
+  body[data-page="home"] #main,
+  body[data-page="learn"] #footer,
+  body[data-page="checklist"] #footer,
+  body:not([data-page="note"]) #demoStrip { display: none; }
+}

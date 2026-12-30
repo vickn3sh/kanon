@@ -16,23 +16,23 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
+<body data-page="home">
+<a class="skip" href="#viewHome">Skip to content</a>
 <header class="top">
   <div class="top-row">
     <h1 id="appName">Kanon</h1>
     <span class="ver" id="appVer"></span>
   </div>
-  <nav class="tabs" aria-label="Sections">
-    <button type="button" class="tab" id="tabNote" aria-controls="viewNote" aria-selected="true">Op note</button>
-    <button type="button" class="tab" id="tabLearn" aria-controls="viewLearn" aria-selected="false">Caesarean section basics</button>
+  <nav class="tabs page-nav" aria-label="Page navigation">
+    <button type="button" class="tab back-home" id="btnHome">Home</button>
+    <span class="page-name" id="pageName"></span>
   </nav>
 </header>
 
 <div id="demoStrip" class="demo-strip" hidden>PRACTICE MODE – DUMMY DATA – notes are marked as practice notes</div>
 
 <main id="main">
-  <section id="viewNote" aria-labelledby="tabNote">
+  <section id="viewNote" aria-labelledby="pageName" tabindex="-1" hidden>
     <div class="privacy">Nothing you type is saved on this device. Closing or reloading this page clears the form. Copy or print the note before you leave. A real note can be saved to C20 only when you tap Save to C20.</div>
 
     <div class="card">
@@ -74,11 +74,21 @@
     </section>
   </section>
 
-  <section id="viewLearn" aria-labelledby="tabLearn" hidden>
-    <h2 class="learn-title">Caesarean section basics for assistants</h2>
-    <p class="src">Short extracts from the Caesarean Section Training Manual v1.0. Each card cites its module.</p>
+  <section id="viewLearn" aria-labelledby="learnTitle" tabindex="-1" hidden>
+    <p class="learn-intro" id="learnIntro"></p>
+    <h2 class="learn-title" id="learnTitle"></h2>
     <div id="learnBody"></div>
   </section>
+
+  <section id="viewChecklist" aria-labelledby="checklistTitle" tabindex="-1" hidden></section>
+</main>
+
+<main id="viewHome" class="home" aria-labelledby="homeTitle">
+  <div class="home-brand">
+    <img class="home-icon" src="icons/icon.svg" alt="" width="88" height="88">
+    <h1 id="homeTitle" tabindex="-1">Kanon</h1>
+  </div>
+  <nav class="home-menu" id="homeMenu" aria-label="Home"></nav>
 </main>
 
 <footer class="foot" id="footer"></footer>
@@ -94,7 +104,7 @@
 <script src="js/templates.js"></script>
 <script src="js/vte.js"></script>
 <script src="js/engine.js"></script>
-<script src="js/education.js"></script>
+<script src="js/pages.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
