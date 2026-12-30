@@ -305,7 +305,8 @@
     var planDays = days0(score, values);
     v.enoxLineOut = dose ? "Enoxaparin " + dose.mg + " mg subcutaneously daily for " + (planDays === 21 ? "3 weeks" : planDays + " days") : "";
     if (dose && score >= 4) v.enoxLineOut += " (specialist to decide)";
-    v.enoxWeightOut = dose ? "weight " + String(values.matWeight).trim() + " kg" + (demo && String(values.matWeight) === "66.6" ? ", DUMMY" : "") : "";
+    var enteredW = values.matWeight === undefined || values.matWeight === null ? "" : String(values.matWeight).trim();
+    v.enoxWeightOut = dose ? "weight " + dose.kg + " kg" + (String(dose.kg) !== enteredW ? " (entered " + enteredW + ")" : "") + (demo && enteredW === "66.6" ? ", DUMMY" : "") : "";
     var minDays = VTE.minDays(score);
     var days = +values.enoxDays;
     if (!isFinite(days) || days < minDays) days = minDays;

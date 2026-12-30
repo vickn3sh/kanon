@@ -85,30 +85,33 @@
     var n = Number(s);
     return isFinite(n) && n > 0 && n <= VTE.MAX_WEIGHT ? n : null;
   };
-  VTE.dose = function (value) {
-    var w = VTE.weight(value);
-    if (w === null) return null;
-    if (w < 50) return { mg: "20", text: "20 mg daily", formula: "" };
-    if (w <= 90) return { mg: "40", text: "40 mg daily", formula: "" };
-    if (w <= 130) return { mg: "60", text: "60 mg daily", formula: "" };
-    if (w <= 170) return { mg: "80", text: "80 mg daily", formula: "" };
-    // Display to 1 decimal place, rounding halves up; no syringe rounding.
+  // VA 30 Dec 15:43: "round to the nearest whole kg first" (x.5 rounds up), using the decimal string so
+  // there is no floating-point drift. Bands then use the whole-kg weight.
+  VTE.roundedWeight = function (value) {
+    if (VTE.weight(value) === null) return null;
     var s = String(value).trim();
     var parts = s.split(".");
-    var frac = parts[1] || "";
-    var den = 1n, scaled;
-    for (var i = 0; i < frac.length; i++) den *= 10n;
-    scaled = BigInt((parts[0] || "0") + frac);
-    var numr = scaled * 6n;
-    var tenths = numr / den;
-    if ((numr % den) * 2n >= den) tenths += 1n;
-    var mg = (tenths / 10n).toString() + "." + (tenths % 10n).toString();
-    var formula = "0.6 mg/kg × " + s + " kg";
-    return { mg: mg, text: mg + " mg daily (" + formula + ")", formula: formula };
+    var whole = parseInt(parts[0] || "0", 10);
+    var first = (parts[1] || "0").charAt(0);
+    return whole + (first >= "5" ? 1 : 0);
   };
-  // Weight band label for the result headline (VA 30 Dec 14:50 bands).
+  VTE.dose = function (value) {
+    var w = VTE.roundedWeight(value);
+    if (w === null) return null;
+    if (w < 50) return { mg: "20", text: "20 mg daily", formula: "", kg: w };
+    if (w <= 90) return { mg: "40", text: "40 mg daily", formula: "", kg: w };
+    if (w <= 130) return { mg: "60", text: "60 mg daily", formula: "", kg: w };
+    if (w <= 170) return { mg: "80", text: "80 mg daily", formula: "", kg: w };
+    // Over 170 kg: 0.6 mg/kg, then VA 30 Dec 15:43 "Round to nearest 20mg down".
+    var tenths = w * 6;                       // 0.6 mg/kg x w kg, in tenths of a mg
+    var exact = Math.floor(tenths / 10) + "." + (tenths % 10);
+    var mg = Math.floor(tenths / 200) * 20;   // floor(0.6 x w / 20) x 20
+    var formula = "0.6 mg/kg × " + w + " kg = " + exact + " mg, rounded down to the nearest 20 mg";
+    return { mg: String(mg), text: mg + " mg daily (" + formula + ")", formula: formula, kg: w };
+  };
+  // Weight band label for the result headline (VA 30 Dec 14:50 bands, on the whole-kg weight).
   VTE.band = function (value) {
-    var w = VTE.weight(value);
+    var w = VTE.roundedWeight(value);
     if (w === null) return "";
     if (w < 50) return "under 50 kg";
     if (w <= 90) return "50–90 kg";

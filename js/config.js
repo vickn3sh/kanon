@@ -2,7 +2,7 @@
 (function (root) {
   var CONFIG = {
     APP_NAME: "Kanon",
-    APP_VERSION: "v1.0",
+    APP_VERSION: "v1.0.1",
     // Save to C20 (VA 30 Dec 14:57). Paste the Apps Script web app URL here, for example:
     // "https://script.google.com/macros/s/DEPLOYMENT_ID/exec"
     // Leave empty until deployed: the button then shows "not configured" and sends nothing.

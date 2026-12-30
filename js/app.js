@@ -173,7 +173,9 @@
     if (dose) {
       head.appendChild(el("p", { class: "vte-plan-head" }, "Enoxaparin " + dose.mg + " mg daily for " + dur + (sc.total >= 4 ? " (specialist to decide)" : "")));
       var w = String(values.matWeight).trim();
-      head.appendChild(el("p", { class: "vte-plan-sub" }, "Weight " + w + " kg" + (session.demo && w === "66.6" ? " (DUMMY)" : "") + " · band " + VTE.band(w) + (dose.formula ? " · " + dose.formula : "")));
+      // VA 30 Dec 15:43: the dose uses the weight rounded to the nearest whole kg; show what was used.
+      var wUsed = String(dose.kg) === w ? dose.kg + " kg" : dose.kg + " kg (entered " + w + ")";
+      head.appendChild(el("p", { class: "vte-plan-sub" }, "Weight " + wUsed + (session.demo && w === "66.6" ? " (DUMMY)" : "") + " · band " + VTE.band(w) + (dose.formula ? " · " + dose.formula : "")));
     } else {
       head.appendChild(el("p", { class: "vte-plan-head" }, "Enoxaparin dose for " + dur + (sc.total >= 4 ? " (specialist to decide)" : "")));
       head.appendChild(el("p", { class: "vte-plan-sub" }, "Enter the maternal weight to calculate the dose."));
@@ -248,7 +250,7 @@
     var doseBox = $("enoxDoseResult");
     if (doseBox) {
       var dose = VTE.dose(values.matWeight);
-      doseBox.textContent = dose ? "Enoxaparin dose (automatic): " + dose.text : "Enoxaparin dose: enter a valid weight.";
+      doseBox.textContent = dose ? "Enoxaparin dose (automatic, weight used " + dose.kg + " kg): " + dose.text : "Enoxaparin dose: enter a valid weight.";
     }
     var chip = $("stoChip");
     if (chip) {

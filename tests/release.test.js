@@ -165,7 +165,34 @@ test("Save to C20 points only at the deployed Apps Script exec URL; CSP allows o
 });
 
 test("VTE bands for the headline", () => {
-  assert.equal(V.band("49.9"), "under 50 kg");
+  assert.equal(V.band("49.4"), "under 50 kg");
+  assert.equal(V.band("49.9"), "50–90 kg");
+  assert.equal(V.band("90.4"), "50–90 kg");
+  assert.equal(V.band("90.5"), "over 90 kg to 130 kg");
+  assert.equal(V.band("170.5"), "over 170 kg");
   assert.equal(V.band("66.6"), "50–90 kg");
   assert.equal(V.band("200"), "over 170 kg");
+});
+
+test("v1.0.1 (VA 30 Dec 15:43): whole-kg rounding, 20 mg floor above 170 kg, rounded weight shown", () => {
+  assert.equal(V.roundedWeight("90.4"), 90);
+  assert.equal(V.roundedWeight("90.5"), 91);
+  assert.equal(V.roundedWeight("49.5"), 50);
+  assert.equal(V.roundedWeight("170.5"), 171);
+  assert.equal(V.roundedWeight("0.4"), 0);
+  const d171 = V.dose("171"); assert.equal(d171.mg, "100"); assert.match(d171.text, /0\.6 mg\/kg × 171 kg = 102\.6 mg, rounded down to the nearest 20 mg/);
+  assert.equal(V.dose("199").mg, "100");
+  assert.equal(V.dose("200").mg, "120");
+  assert.equal(V.dose("170.5").mg, "100");
+  assert.equal(V.dose("90.4").kg, 90);
+  for (const t of T.TEMPLATES) {
+    const v = E.sampleValues(t); v.opDate = "2026-12-30"; if ("woundDate" in v) v.woundDate = "2026-12-31"; v.enoxDate = "2026-12-30";
+    v.matWeight = "90.4";
+    assert.ok(E.renderLines(t, v).some(l => /Enoxaparin 40 mg subcutaneously daily for /.test(l)), t.id);
+    v.matWeight = "171";
+    assert.ok(E.renderLines(t, v).some(l => /Enoxaparin 100 mg subcutaneously daily for /.test(l)), t.id);
+  }
+  const app = fs.readFileSync(path.join(__dirname, "..", "js/app.js"), "utf8");
+  assert.match(app, /weight used " \+ dose\.kg/);
+  assert.match(app, /\(entered " \+ w \+ "\)/);
 });
