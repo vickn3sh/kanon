@@ -470,17 +470,14 @@
       transferTo: "ward", reassessTime: "16:00", rest: "0", restTill: "15:00", fbc: "0", vte: "2",
       sutures: "0", nextPreg: "0", woundTime: "10:00"
     };
+    // VA 30 Dec 16:02 item 4; Lead ask-3w4ekk: practice diagnoses have no obstetric prefix or acronyms.
     if ("abdomen" in v) {
-      v.abdomen = tpl.id === "dept-lscs-btl" ? "Virgin Abdomen" : "Previous Laparotomy (any indication)";
-      v.prevCS = tpl.id === "dept-lscs-btl" ? "" : "1";
+      v.abdomen = "Previous Laparotomy (any indication)";
+      v.prevCS = "1";
     }
-    if (tpl.id === "dept-lscs-btl") {
-      extra.preop = "G 2 P 1 @ 38 weeks, for bilateral tubal ligation (DEMO)";
-      extra.postop = "Para 2 post LSCS and bilateral tubal ligation (DEMO)";
-    } else {
-      extra.preop = "G 2 P 1 @ 39 weeks, for elective LSCS for previous LSCS (DEMO)";
-      extra.postop = "Para 2 post LSCS for previous LSCS (DEMO)";
-    }
+    var demoDiagnosis = tpl.id === "cotds-lscs-pe" ? "Pre-Eclampsia // Previous Caesarean Section x1" : "Previous Caesarean Section x1 // Fetal Growth Restriction";
+    extra.preop = demoDiagnosis;
+    extra.postop = demoDiagnosis + ", delivered by repeat caesarean section";
     Object.keys(extra).forEach(function (k) { if (k in v) v[k] = extra[k]; });
     return v;
   }
