@@ -74,6 +74,41 @@
     return out;
   };
 
+  // Dose bands confirmed by VA 30 Dec 14:50 (RCOG table).
+  // 300 kg is a technical input limit only, not a clinical threshold.
+  VTE.MAX_WEIGHT = 300;
+  VTE.weight = function (value) {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== "string" && typeof value !== "number") return null;
+    var s = String(value).trim();
+    if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)) return null;
+    var n = Number(s);
+    return isFinite(n) && n > 0 && n <= VTE.MAX_WEIGHT ? n : null;
+  };
+  VTE.dose = function (value) {
+    var w = VTE.weight(value);
+    if (w === null) return null;
+    if (w < 50) return { mg: "20", text: "20 mg daily", formula: "" };
+    if (w <= 90) return { mg: "40", text: "40 mg daily", formula: "" };
+    if (w <= 130) return { mg: "60", text: "60 mg daily", formula: "" };
+    if (w <= 170) return { mg: "80", text: "80 mg daily", formula: "" };
+    // Display to 1 decimal place, rounding halves up; no syringe rounding.
+    var s = String(value).trim();
+    var parts = s.split(".");
+    var frac = parts[1] || "";
+    var den = 1n, scaled;
+    for (var i = 0; i < frac.length; i++) den *= 10n;
+    scaled = BigInt((parts[0] || "0") + frac);
+    var numr = scaled * 6n;
+    var tenths = numr / den;
+    if ((numr % den) * 2n >= den) tenths += 1n;
+    var mg = (tenths / 10n).toString() + "." + (tenths % 10n).toString();
+    var formula = "0.6 mg/kg × " + s + " kg";
+    return { mg: mg, text: mg + " mg daily (" + formula + ")", formula: formula };
+  };
+  // Duration: VA 30 Dec 14:49.
+  VTE.minDays = function (total) { return total >= 3 ? 21 : 10; };
+
   if (typeof module !== "undefined" && module.exports) module.exports = VTE;
   else root.OPNOTE_VTE = VTE;
 })(typeof self !== "undefined" ? self : this);

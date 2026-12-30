@@ -43,10 +43,11 @@
       var cb = el("input", { type: "checkbox", id: id, autocomplete: "off", "data-input": f.id });
       cb.checked = f.fixed ? true : values[f.id] === "yes";
       if (f.fixed) { cb.disabled = true; values[f.id] = "yes"; }
-      cb.addEventListener("change", function () { setValue(f.id, cb.checked ? "yes" : ""); invalidate(); updateHpeLock(); updateVte(); });
+      cb.addEventListener("change", function () { setValue(f.id, cb.checked ? "yes" : ""); refreshVisibility(); invalidate(); updateHpeLock(); updateVte(); });
       cl.appendChild(cb);
       cl.appendChild(el("span", null, f.label + (f.fixed ? " (this template is LSCS with BTL)" : "")));
       wrap.appendChild(cl);
+      if (f.id === "salp") wrap.appendChild(el("p", { class: "hint hpe-lock", id: "salpLock" }));
       if (f.id === "btl") {
         var lk = el("p", { class: "hint hpe-lock", id: "hpeLock" });
         wrap.appendChild(lk);
@@ -78,8 +79,12 @@
     var input;
     if (f.type === "select") {
       input = el("select", { id: id, autocomplete: "off" });
-      input.appendChild(el("option", { value: "" }, "Choose…"));
-      f.options.forEach(function (o) { input.appendChild(el("option", { value: o }, o)); });
+      input.appendChild(el("option", { value: "" }, f.emptyLabel || "Choose…"));
+      f.options.forEach(function (o) {
+        var classification = ["utSuture", "rectus", "subcut", "deptSubcut", "skin"].indexOf(f.id) >= 0 && o !== "Not closed"
+          ? (E.SUTURE_CLASS[o] ? " (" + E.SUTURE_CLASS[o] + ")" : " (classification not stated)") : "";
+        input.appendChild(el("option", { value: o }, o + classification));
+      });
       input.value = values[f.id] || "";
     } else if (f.type === "textarea") {
       input = el("textarea", { id: id, autocomplete: "off", autocapitalize: "sentences", spellcheck: "false" });
@@ -101,6 +106,9 @@
       wu.appendChild(el("span", { class: "unit" }, f.unit));
       wrap.appendChild(wu);
     } else wrap.appendChild(input);
+    if (f.id === "abdomen") wrap.appendChild(el("p", { class: "hint", id: "nextPregLocked", "aria-live": "polite" }));
+    if (f.id === "matWeight") wrap.appendChild(el("p", { class: "dose-result", id: "enoxDoseResult", "aria-live": "polite" }));
+    if (f.id === "skin") wrap.appendChild(el("p", { class: "sto-chip", id: "stoChip", "aria-live": "polite" }));
     return wrap;
   }
 
@@ -117,6 +125,7 @@
         cb.checked = it.locked ? true : values[key] === "yes";
         if (it.locked) { cb.disabled = true; values[key] = "yes"; }
         cb.addEventListener("change", function () {
+          var before = VTE.minDays(VTE.score(values).total);
           setValue(key, cb.checked ? "yes" : "");
           if (cb.checked && it.group === "bmi") {
             VTE.items().forEach(function (o) {
@@ -127,7 +136,13 @@
               }
             });
           }
+          var after = VTE.minDays(VTE.score(values).total);
+          var current = +values.enoxDays;
+          if (!values.enoxDays || current === before || current < after) values.enoxDays = String(after);
+          var daysInput = $("in_enoxDays");
+          if (daysInput) { daysInput.value = values.enoxDays; daysInput.setAttribute("min", String(after)); }
           invalidate();
+          refreshVisibility();
           updateVte();
         });
         lab.appendChild(cb);
@@ -193,7 +208,35 @@
   }
 
   function refreshVisibility() {
+    if (typeof updateHpeLock === "function" && $("salpLock")) updateHpeLock();
+    var nextBox = $("nextPregLocked");
+    if (nextBox) {
+      var pregnancy = E.nextPregnancy(tpl, values);
+      nextBox.textContent = pregnancy ? "Next pregnancy (locked, set by abdomen history): " + pregnancy : "";
+      nextBox.hidden = !pregnancy;
+    }
+    var doseBox = $("enoxDoseResult");
+    if (doseBox) {
+      var dose = VTE.dose(values.matWeight);
+      doseBox.textContent = dose ? "Enoxaparin dose (automatic): " + dose.text : "Enoxaparin dose: enter a valid weight.";
+    }
+    var chip = $("stoChip");
+    if (chip) {
+      var sto = E.needsSTO(values);
+      chip.hidden = !sto;
+      chip.textContent = sto ? (E.stoRange(values) ? "Locked: STO on " + E.stoRange(values) : "Locked: STO on days 12–14. Enter the operation date.") : "";
+    }
+    var anLabel = document.querySelector('label[for="in_anaesTime"]');
+    if (anLabel) {
+      var anField = E.allFields(tpl).filter(function (f) { return f.id === "anaesTime"; })[0];
+      anLabel.textContent = E.fieldLabel(tpl, anField, values);
+    }
     E.allFields(tpl).forEach(function (f) {
+      if (f.id === "sutures" || f.id === "stoDate" || f.id === "nextPreg") {
+        var sw = $("fld_" + f.id);
+        if (sw) sw.hidden = !E.isVisible(f, values);
+        return;
+      }
       if (!f.showIf) return;
       var w = $("fld_" + f.id);
       if (w) w.hidden = !E.isVisible(f, values);
@@ -202,6 +245,13 @@
 
   function btlDone() { return !!tpl.btlAlways || values.btl === "yes"; }
   function updateHpeLock() {
+    var sl = $("salpLock");
+    if (sl) {
+      sl.textContent = values.salp === "yes"
+        ? (E.salpLine(values) ? "Plan will include (locked, cannot be removed while salpingectomy is done): " + E.salpLine(values) : "Select the side. The plan then adds a locked HPE tracing line.")
+        : "";
+      sl.hidden = values.salp !== "yes";
+    }
     var lk = $("hpeLock");
     if (!lk) return;
     lk.textContent = btlDone()
@@ -269,8 +319,11 @@
     var text = E.noteText(tpl, values, demo);
     lastNote = { text: text, demo: demo };
     $("noteText").textContent = bodyText(lastNote);
-    $("hpeNote").hidden = !btlDone();
-    $("hpeNote").textContent = btlDone() ? "BTL done: the HPE tracing line is locked in the plan." : "";
+    $("hpeNote").hidden = !btlDone() && !E.salpLine(values);
+    $("hpeNote").textContent = [
+      btlDone() ? "BTL done: the HPE tracing line is locked in the plan." : "",
+      E.salpLine(values) ? "Salpingectomy done: the salpingectomy HPE tracing line is locked in the plan." : ""
+    ].filter(Boolean).join(" ");
     $("bannerTop").hidden = !demo;
     $("bannerBottom").hidden = !demo;
     var wb = $("outWarn");
@@ -386,7 +439,6 @@
     values = E.sampleValues(tpl);
     invalidate();
     values.opDate = todayISO();
-    if ("woundDate" in values) values.woundDate = todayISO();
     if ("enoxDate" in values) values.enoxDate = todayISO();
     lastNote = null;
     $("output").hidden = true;

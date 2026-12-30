@@ -79,9 +79,22 @@
       num("prevCS", "Number of previous caesarean sections", { showIf: { field: "abdomen", value: "Previous caesarean section" }, min: 1, integer: true })
     ];
   }
+  // Sutures: only names found in the department / COTDS templates or Manual v1.0 (VA 30 Dec 14:52).
+  var SUTURE_CLASS = {
+    "#0 Vicryl": "absorbable", "#1 Vicryl": "absorbable", "2-0 Vicryl": "absorbable",
+    "Monocryl": "absorbable", "3-0 Monocryl": "absorbable", "4-0 Monocryl": "absorbable",
+    "PDS II": "absorbable", "#1 Looped PDS II": "absorbable",
+    "Nylon": "non-absorbable", "Prolene": "non-absorbable", "Staples": "staples"
+  };
+  function suture(id, label, def, alternatives, extra) {
+    var opts = (def ? [def] : []).concat(alternatives, extra || []);
+    var o = { def: def || "" };
+    if (!def) { o.required = false; o.emptyLabel = "Not specified (keep template wording)"; }
+    return pick(id, label, opts, o);
+  }
   function vteCalc() { return { id: "vteCalc", label: "VTE risk factors", type: "vte", required: false }; }
   function enoxFields() { return [
-    num("enoxDose", "Enoxaparin dose (mg)", { unit: "mg" }),
+    num("matWeight", "Maternal weight (kg)", { unit: "kg", step: "any", inputmode: "decimal", hint: "Required. The enoxaparin dose is calculated automatically." }),
     num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
     time("enoxTime", "Enoxaparin at"),
     date("enoxDate", "Enoxaparin on")
@@ -157,9 +170,10 @@
   }
   function cotdsClosure() {
     return [
-      pick("rectus", "Rectus sheath closed with", L.rectus),
-      pick("subcut", "Subcutaneous layer closed with", L.subcut),
-      pick("skin", "Skin closed with", L.skin)
+      suture("utSuture", "Uterus suture (first and second layers)", "Novosyn - 1", ["#0 Vicryl", "#1 Vicryl", "Monocryl"]),
+      suture("rectus", "Rectus sheath closed with", "Novosyn 1", ["#0 Vicryl", "#1 Vicryl", "PDS II", "#1 Looped PDS II"]),
+      suture("subcut", "Subcutaneous layer closed with", "Novosyn 1", ["2-0 Vicryl"], ["Not closed"]),
+      suture("skin", "Skin closed with", "Novosyn Quick - 3/0 GS60", ["3-0 Monocryl", "4-0 Monocryl", "Nylon", "Prolene", "Staples"])
     ];
   }
   function cotdsPlan(pe) {
@@ -181,7 +195,7 @@
     if (pe) {
       var wi = a.findIndex(function (f) { return f.id === "woundDate"; });
       a.splice(wi, 0,
-        num("enoxDose", "Enoxaparin dose (mg)", { unit: "mg" }),
+        num("matWeight", "Maternal weight (kg)", { unit: "kg", step: "any", inputmode: "decimal", hint: "Required. The enoxaparin dose is calculated automatically." }),
         num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
         time("enoxTime", "Enoxaparin at"),
         date("enoxDate", "Enoxaparin on"));
@@ -225,7 +239,7 @@
     "Findings as noted",
     "Lower segment incision made, and baby delivered",
     "Placenta delivered",
-    "Uterus closed in 2 layers"
+    "Uterus closed in 2 layers{deptUtOut}"
   ];
   function deptLines(btl) {
     var lines = [
@@ -265,8 +279,8 @@
     lines = lines.concat([
       "Haemostasis secured",
       "Abdomen closed in layers",
-      "Rectus sheath closed with Novosyn 1",
-      "Skin closed with Novosyn 3/0", "",
+      "Rectus sheath closed with {rectus}", { text: "Subcutaneous layer closed with {deptSubcut}", onlyIfSubcut: true },
+      "Skin closed with {skin}", "",
       "TIME STARTED : {startTime|hhmm}hrs",
       "TIME FINISHED : {finishTime|hhmm}hrs{finishDateOut}",
       "TIME OF ANTIBIOTICS : {abxTime|hhmm}hrs",
@@ -292,7 +306,7 @@
     if (btl) lines.push({ text: "12. " + HPE_LINE, hpe: true });
     else lines.push("12. {nextPreg} next pregnancy");
     lines.push("13. For DVT Prophylaxis post-operatively [VTE Score: {vteScore}].");
-    lines.push("14. Start anti-coagulation with SC enoxaparin {enoxDose}mg OD for {enoxDays} days at {enoxTime|hhmm}hrs on {enoxDate|date}.");
+    lines.push("14. Start anti-coagulation with SC enoxaparin {enoxDoseOut} ({enoxWeightOut}) for {enoxDaysOut} at {enoxTime|hhmm}hrs on {enoxDate|date}.");
     if (!btl) lines.push({ text: "15. " + HPE_LINE, hpe: true, onlyIfBtl: true });
     return lines;
   }
@@ -310,6 +324,12 @@
       { title: "Audit times and baby", note: "Second timing block: audit block. TIME STARTED, TIME FINISHED and the antibiotic time are repeated here.", fields: [time("deliveryTime", "TIME BABY DELIVERED"), time("closedTime", "TIME SKIN CLOSED")] },
       { title: "Anaesthesia", fields: [pick("anaesthesiaDept", "Anaesthesia (written as \"Patient under ...\")", L.anaesthesiaDept, { def: "spinal anaesthesia" })] },
       { title: "Operative findings", fields: deptFindings(btl) },
+      { title: "Closure sutures", fields: [
+        suture("utSuture", "Uterus suture", "", ["#0 Vicryl", "#1 Vicryl", "Monocryl"]),
+        suture("rectus", "Rectus sheath closed with", "Novosyn 1", ["#0 Vicryl", "#1 Vicryl", "PDS II", "#1 Looped PDS II"]),
+        suture("deptSubcut", "Subcutaneous layer closed with", "", ["Novosyn 1", "2-0 Vicryl", "Not closed"]),
+        suture("skin", "Skin closed with", "Novosyn 3/0", ["3-0 Monocryl", "4-0 Monocryl", "Nylon", "Prolene", "Staples"])
+      ] },
       { title: "Baby", fields: deptBaby }
     ];
     var po = [vteCalc()].concat(enoxFields());
@@ -430,7 +450,7 @@
       "e. Patient has consented to receive anti-coagulation of choice.", ""
     ]);
     var m = n + 9;
-    lines.push(m + ". Start anti-coagulation with SC enoxaparin {enoxDose}mg OD for {enoxDays} days at {enoxTime|hhmm}hrs on {enoxDate|date}.", ""); m++;
+    lines.push(m + ". Start anti-coagulation with SC enoxaparin {enoxDoseOut} ({enoxWeightOut}) for {enoxDaysOut} at {enoxTime|hhmm}hrs on {enoxDate|date}.", ""); m++;
     lines.push(m + ". Wound inspection on {woundDate|date} at {woundTime|hhmm}hrs. {sutures}", "");
     lines.push((m + 1) + ". {nextPreg}");
     lines.push({ text: (m + 2) + ". " + HPE_LINE, hpe: true, onlyIfBtl: true });
@@ -440,7 +460,7 @@
     var plan = cotdsPlan(pe);
     if (!pe) {
       plan.splice(6, 0,
-        num("enoxDose", "Enoxaparin dose (mg)", { unit: "mg" }),
+        num("matWeight", "Maternal weight (kg)", { unit: "kg", step: "any", inputmode: "decimal", hint: "Required. The enoxaparin dose is calculated automatically." }),
         num("enoxDays", "Enoxaparin days (at least 10; longer if the specialist decides)", { def: "10", min: 10, integer: true }),
         time("enoxTime", "Enoxaparin at", { }),
         date("enoxDate", "Enoxaparin on", { }));
@@ -467,7 +487,16 @@
     { id: "cotds-lscs-pe", group: "COTDS", name: "LSCS (Pre-eclampsia)", source: "COTDS Templates / VA / 000000 - COTDS Template - LSCS (Pre-eclampsia)", sections: cotdsSections(true), lines: cotdsLines(true) }
   ];
 
-  var API = { TEMPLATES: TEMPLATES, LISTS: L, DRUG_SOURCES: DRUG_SOURCES };
+  // Salpingectomy: VA 30 Dec 14:55. Available on all four caesarean templates.
+  L.salpSide = ["right", "left", "bilateral"];
+  TEMPLATES.forEach(function (t) {
+    t.sections.push({ title: "Salpingectomy", fields: [
+      { id: "salp", label: "Salpingectomy done", type: "checkbox", required: false },
+      pick("salpSide", "Salpingectomy side", L.salpSide, { showIf: { field: "salp", value: "yes" } })
+    ] });
+  });
+
+  var API = { TEMPLATES: TEMPLATES, LISTS: L, DRUG_SOURCES: DRUG_SOURCES, SUTURE_CLASS: SUTURE_CLASS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.OPNOTE_TEMPLATES = API;
 })(typeof self !== "undefined" ? self : this);

@@ -110,34 +110,35 @@ for (const t of T.TEMPLATES) {
     if (!dept) assert.ok(hasErr(t, filled(t, { delivery: "Baby delivered (Vacuum used)" }), "delivery"));
   });
 
-  test(t.id + ": enoxaparin is always present, dose has no default", () => {
+  test(t.id + ": enoxaparin is always present and calculated from required weight", () => {
     const b = E.blankValues(t);
-    assert.equal(b.enoxDose, "");
+    assert.equal(b.matWeight, "");
     assert.equal(b.enoxDays, "10");
-    for (const id of ["enoxDose", "enoxDays", "enoxTime", "enoxDate"]) {
+    assert.equal(field(t, "enoxDose"), undefined);
+    for (const id of ["matWeight", "enoxDays", "enoxTime", "enoxDate"]) {
       const f = field(t, id);
       assert.ok(f && f.required && !f.showIf, id);
       const v = filled(t); v[id] = "";
       assert.ok(hasErr(t, v, id), id);
     }
-    assert.ok(hasErr(t, filled(t, { enoxDose: "abc" }), "enoxDose"));
-    assert.ok(hasErr(t, filled(t, { enoxDose: "-1" }), "enoxDose"));
-    const v = filled(t);
-    // An arbitrary old toggle must not remove the line.
+    for (const w of ["abc", "-1", "0", "301"]) assert.ok(hasErr(t, filled(t, { matWeight: w }), "matWeight"), w);
+    const v = filled(t, { enoxDose: "5" });
     v.enox = ""; v.enoxaparin = "";
     const out = E.renderLines(t, v);
     assert.equal(out.filter(l => l.includes("Start anti-coagulation with SC enoxaparin")).length, 1);
-    assert.ok(out.some(l => /Start anti-coagulation with SC enoxaparin 00mg OD for 10 days/.test(l)));
-    assert.ok(out.some(l => l.includes("[VTE Score: 2]")));
+    assert.ok(out.some(l => l.includes("Start anti-coagulation with SC enoxaparin 40 mg daily (weight 66.6 kg) for 10 days")));
   });
 
-  test(t.id + ": enoxaparin duration is never under 10 days", () => {
+  test(t.id + ": enoxaparin duration is never under the score minimum", () => {
     for (const d of ["0", "1", "9", "9.99", "-10"]) assert.ok(hasErr(t, filled(t, { enoxDays: d }), "enoxDays"), d);
     for (const d of ["10.5", "abc"]) assert.equal(check(t, filled(t, { enoxDays: d })).ok, false, d);
-    for (const d of ["10", "11", "42"]) {
+    assert.deepEqual(check(t, filled(t, { enoxDays: "10" })).errors, []);
+    for (const d of ["10", "11", "20"]) assert.ok(hasErr(t, filled(t, { enoxDays: d, vte_prevVTE: "yes" }), "enoxDays"), d);
+    for (const d of ["21", "42"]) {
       const v = filled(t, { enoxDays: d, vte_prevVTE: "yes" });
       assert.deepEqual(check(t, v).errors, [], d);
-      assert.ok(E.renderLines(t, v).some(l => l.includes("SC enoxaparin 00mg OD for " + d + " days")));
+      const expected = d === "21" ? "3 weeks (21 days)" : "42 days";
+      assert.ok(E.renderLines(t, v).some(l => l.includes("SC enoxaparin 40 mg daily (weight 66.6 kg) for " + expected)));
     }
   });
 

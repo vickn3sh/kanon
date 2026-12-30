@@ -3,6 +3,6 @@
   "short_name": "Kanon",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f4f6f5",
-  "theme_color": "#0f6b62"
+  "background_color": "#f6f1ea",
+  "theme_color": "#7b1e3a"
 }

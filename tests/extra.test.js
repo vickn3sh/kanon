@@ -38,6 +38,7 @@ for (const t of T.TEMPLATES) {
     assert.ok(r.errors.some(e => e.field === "abdomen" && /controlled list/.test(e.msg)));
 
     v = filled(t); v.abdomen = "Virgin abdomen"; v.prevCS = "";
+    v.preop = "Elective LSCS (DEMO)"; v.postop = "Post LSCS (DEMO)";
     assert.equal(E.validate(t, v, TODAY).ok, true);
     assert.match(E.noteText(t, v, false), /abdomen history\s*: Virgin abdomen/i);
 
