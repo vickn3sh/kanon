@@ -483,10 +483,25 @@
     if (!url && !$("saveC20Status").textContent) $("saveC20Status").textContent = "Save to C20 is not configured.";
   }
   function procedureFor() { return tpl.id; }
+  var C20_MESSAGES = {
+    unauthorized: "Wrong passcode. After 5 wrong tries in 15 minutes, saving locks for 15 minutes.",
+    locked: "Saving is locked for 15 minutes after 5 wrong passcodes. Try again later.",
+    demo_rejected: "This looks like practice or dummy data, so it was not saved.",
+    bad_request: "The note details were not accepted (check name, ID type and ID format).",
+    rate_limited: "Too many save attempts. Wait and try again later.",
+    not_configured: "The save service is not set up. Nothing saved.",
+    error: "Server error; nothing saved.",
+    network: "Could not reach the save service (network). Nothing saved.",
+    unknown_response: "The save service gave an unrecognised response. Nothing was confirmed as saved."
+  };
+  function c20Failure(code) {
+    var safe = typeof code === "string" && Object.prototype.hasOwnProperty.call(C20_MESSAGES, code) ? code : "unknown_response";
+    return C20_MESSAGES[safe] + " [" + safe + "] Copy or print the note if you still need it.";
+  }
 
   $("btnSaveC20").addEventListener("click", function () {
     var pass = $("c20Pass");
-    var code = pass.value;
+    var code = pass.value.trim();
     pass.value = "";
     if (saveBusy || saveBlockedByDemo() || !lastNote) { updateSave(); return; }
     var url = c20Url();
@@ -514,7 +529,6 @@
       updateSave();
       $("saveC20Status").textContent = msg;
     };
-    var generic = "Could not save to C20. Nothing was confirmed as saved. Try again, or copy or print the note.";
     fetch(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -526,8 +540,9 @@
     }).then(function (r) { return r.json(); }).then(function (j) {
       payload.passcode = "";
       if (j && j.ok === true && typeof j.docName === "string" && j.docName) finish("Saved to C20: " + j.docName);
-      else finish(generic);
-    }, function () { payload.passcode = ""; finish(generic); });
+      else if (j && j.ok === false) finish(c20Failure(j.code));
+      else finish(c20Failure("unknown_response"));
+    }, function () { payload.passcode = ""; finish(c20Failure("network")); });
   });
 
   function resetAll(keepTemplate) {
