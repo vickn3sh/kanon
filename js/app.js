@@ -527,7 +527,12 @@
       opDate: String(values.opDate || ""),
       name: String(values.name || "").trim(),
       idType: String(values.idType || "IC"),
-      id: String(values.ic || "").trim(),
+      id: (function () {
+        var raw = String(values.ic || "").trim();
+        var d = raw.replace(/\D/g, "");
+        if (String(values.idType || "IC") === "IC" && d.length === 12) return d.slice(0, 6) + "-" + d.slice(6, 8) + "-" + d.slice(8);
+        return raw;
+      })(),
       note: note.text
     };
     code = null;
